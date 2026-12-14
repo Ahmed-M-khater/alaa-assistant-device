@@ -1,0 +1,23 @@
+[
+  {
+    "file": "samples/preview-replies-egyptian-tinyvoca-female.wav",
+    "transcript": "تمام يا أحمد شغلت نور السالة حضر هطف التكيف بعد نص ساعة تمام هفكرك بكرة الساعة سبعة صبح باكتماع الشغل عاصمة اليابان هي توكيو",
+    "stt_seconds": 12.77,
+    "wer_vs_reference": 0.2917,
+    "cer_vs_reference": 0.0755
+  },
+  {
+    "file": "samples/preview-replies-egyptian-tinyvoca-male.wav",
+    "transcript": "تمام يا أحمد شغلت نور الصالة حضر هطف التكيف بعد نص ساعة تمام هفكرك بكرة الساعة سبعة صبح بك تمام الشغل عاصمة اليبان هي تكيو",
+    "stt_seconds": 11.61,
+    "wer_vs_reference": 0.3333,
+    "cer_vs_reference": 0.1038
+  },
+  {
+    "file": "samples/preview-replies-egyptian.wav",
+    "transcript": "تمام يا أحمى شغلت نور الصالة حاضر هطفي التكييف بعض نص ساعة تمام هفكرك بكرة الساعة سبعة الصبح باجتماع الشغل عاصمة اليابان هي توكو",
+    "stt_seconds": 10.98,
+    "wer_vs_reference": 0.125,
+    "cer_vs_reference": 0.0377
+  }
+]

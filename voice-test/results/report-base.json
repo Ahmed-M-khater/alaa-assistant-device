@@ -1,0 +1,132 @@
+{
+  "summary": {
+    "count": 12,
+    "strict": false,
+    "corpus_wer": 0.2917,
+    "corpus_cer": 0.0886,
+    "mean_wer": 0.2935,
+    "exact_match_rate": 0.0
+  },
+  "per_phrase": [
+    {
+      "id": 1,
+      "category": "أمر بيت ذكي (إضاءة + كلمة تنبيه)",
+      "dialect": "مصرية",
+      "reference": "يا أماني، شغّلي نور الصالة.",
+      "hypothesis": "يا أماني شغالي نور الصالة",
+      "wer": 0.2,
+      "cer": 0.05,
+      "exact_match": false
+    },
+    {
+      "id": 2,
+      "category": "أمر بيت ذكي مجدول",
+      "dialect": "مصرية",
+      "reference": "اطفي التكييف بعد نص ساعة.",
+      "hypothesis": "أطف التكيفة بعد نصي ساعة",
+      "wer": 0.6,
+      "cer": 0.2,
+      "exact_match": false
+    },
+    {
+      "id": 3,
+      "category": "تذكير بموعد",
+      "dialect": "مصرية",
+      "reference": "فكّريني بكرة الساعة سبعة الصبح باجتماع الشغل.",
+      "hypothesis": "فكريني بكورة الساعة سبعة الصبح بشتماع الشرلي",
+      "wer": 0.4286,
+      "cer": 0.1351,
+      "exact_match": false
+    },
+    {
+      "id": 4,
+      "category": "سؤال (طقس)",
+      "dialect": "مصرية",
+      "reference": "إيه أخبار الطقس في الرياض النهارده؟",
+      "hypothesis": "إيه أخبار الطقس في الرياد النهار ده",
+      "wer": 0.5,
+      "cer": 0.0345,
+      "exact_match": false
+    },
+    {
+      "id": 5,
+      "category": "أمر وسائط",
+      "dialect": "مصرية",
+      "reference": "شغّل موسيقى هادية في أوضة النوم.",
+      "hypothesis": "شغل موسيقى هادية في أوضة النومي",
+      "wer": 0.1667,
+      "cer": 0.04,
+      "exact_match": false
+    },
+    {
+      "id": 6,
+      "category": "سؤال معرفي",
+      "dialect": "فصحى",
+      "reference": "ما هي عاصمة اليابان؟",
+      "hypothesis": "ما هي عاصمة الياباً?",
+      "wer": 0.25,
+      "cer": 0.0625,
+      "exact_match": false
+    },
+    {
+      "id": 7,
+      "category": "مؤقت",
+      "dialect": "فصحى",
+      "reference": "اضبط مؤقتًا لمدة عشر دقائق.",
+      "hypothesis": "اتبط مؤقة لمدة عشر دقائق",
+      "wer": 0.4,
+      "cer": 0.1429,
+      "exact_match": false
+    },
+    {
+      "id": 8,
+      "category": "سؤال (وقت/أذان)",
+      "dialect": "فصحى",
+      "reference": "كم تبقى من الوقت على أذان المغرب؟",
+      "hypothesis": "كم تبقى من الوقت على أذان المغر",
+      "wer": 0.1429,
+      "cer": 0.0385,
+      "exact_match": false
+    },
+    {
+      "id": 9,
+      "category": "أمر بيت ذكي مركّب (أمران في عبارة)",
+      "dialect": "مصرية",
+      "reference": "افتح الستائر وخفّض إضاءة المكتب إلى خمسين في المية.",
+      "hypothesis": "إفتح ستائر وخفض إضاءة المكتب إلى 50 في الميط",
+      "wer": 0.3333,
+      "cer": 0.1951,
+      "exact_match": false
+    },
+    {
+      "id": 10,
+      "category": "تذكير (قائمة تسوق)",
+      "dialect": "فصحى",
+      "reference": "ذكّرني بشراء حليب وخبز وقهوة عربية.",
+      "hypothesis": "ذكرني بشراء حليب وخبز وقهة عربية.",
+      "wer": 0.1667,
+      "cer": 0.0357,
+      "exact_match": false
+    },
+    {
+      "id": 11,
+      "category": "سؤال/طلب تلخيص",
+      "dialect": "فصحى",
+      "reference": "هل يمكنك تلخيص آخر الأخبار التقنية؟",
+      "hypothesis": "هل يمكنك تلخيس آخر الأخبار التقنية؟",
+      "wer": 0.1667,
+      "cer": 0.0345,
+      "exact_match": false
+    },
+    {
+      "id": 12,
+      "category": "مقاطعة (Barge-in)",
+      "dialect": "مصرية",
+      "reference": "وقّف الصوت، أنا عايز أكمل كلامي.",
+      "hypothesis": "وقف الصوتو أنا عايز أكمل كلامي",
+      "wer": 0.1667,
+      "cer": 0.0417,
+      "exact_match": false
+    }
+  ]
+}

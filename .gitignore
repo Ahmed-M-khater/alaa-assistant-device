@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.venv-tiny/
+voice-test/models/
+voice-test/samples/
+voice-test/recordings/
+*.onnx
+*.wav
+*.mp3
+*.db
+*.sqlite3
+.env

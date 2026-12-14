@@ -1,0 +1,324 @@
+{
+  "intent_correct": 10,
+  "full_correct": 4,
+  "total": 24,
+  "rows": [
+    {
+      "phrase": "ولعي نور المطبخ",
+      "expected_intent": "light_on",
+      "expected_slots": {
+        "room": "المطبخ"
+      },
+      "intent": "light_on",
+      "slots": {
+        "room": "المطبخ",
+        "device": "النور"
+      },
+      "confidence": "high",
+      "normalized": "ولعي نور المطبخ",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "اقفلي إضاءة المكتب",
+      "expected_intent": "light_off",
+      "expected_slots": {
+        "room": "المكتب"
+      },
+      "intent": "light_off",
+      "slots": {
+        "room": "المكتب",
+        "device": "النور"
+      },
+      "confidence": "high",
+      "normalized": "اقفلي اضاءه المكتب",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "شغلي التكييف",
+      "expected_intent": "ac_on",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {
+        "device": "التكييف"
+      },
+      "confidence": "fallback",
+      "normalized": "شغلي التكييف",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "طفي التكييف دلوقتي",
+      "expected_intent": "ac_off",
+      "expected_slots": {},
+      "intent": "ac_off",
+      "slots": {
+        "device": "التكييف"
+      },
+      "confidence": "high",
+      "normalized": "طفي التكييف دلوقتي",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "علي صوت الموسيقى شوية",
+      "expected_intent": "volume_up",
+      "expected_slots": {},
+      "intent": "play_music",
+      "slots": {
+        "device": "الموسيقى"
+      },
+      "confidence": "high",
+      "normalized": "علي صوت الموسيقي شويه",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "وطي الموسيقى",
+      "expected_intent": "volume_down",
+      "expected_slots": {},
+      "intent": "play_music",
+      "slots": {
+        "device": "الموسيقى"
+      },
+      "confidence": "high",
+      "normalized": "وطي الموسيقي",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "اقفلي الأغاني",
+      "expected_intent": "music_off",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "normalized": "اقفلي الاغاني",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "شغلي قرآن في الصالة",
+      "expected_intent": "play_music",
+      "expected_slots": {
+        "room": "الصالة"
+      },
+      "intent": "general_question",
+      "slots": {
+        "room": "الصالة"
+      },
+      "confidence": "fallback",
+      "normalized": "شغلي قران في الصاله",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "افتحي الستاير",
+      "expected_intent": "curtains_open",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {
+        "device": "الستائر"
+      },
+      "confidence": "fallback",
+      "normalized": "افتحي الستاير",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "اقفلي الستاير",
+      "expected_intent": "curtains_close",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {
+        "device": "الستائر"
+      },
+      "confidence": "fallback",
+      "normalized": "اقفلي الستاير",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "فكريني بعد ساعة أشرب الدوا",
+      "expected_intent": "reminder",
+      "expected_slots": {
+        "delay_minutes": 60
+      },
+      "intent": "reminder",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "فكريني بعد ساعه اشرب الدوا",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "ذكريني الساعة تمانية بالليل أكلم ماما",
+      "expected_intent": "reminder",
+      "expected_slots": {
+        "when_hour": 8,
+        "when_period": "بالليل"
+      },
+      "intent": "reminder",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "ذكريني الساعه تمانيه بالليل اكلم ماما",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "اعملي تايمر ربع ساعة",
+      "expected_intent": "set_timer",
+      "expected_slots": {
+        "duration_minutes": 15
+      },
+      "intent": "set_timer",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "اعملي تايمر ربع ساعه",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "مؤقت عشرين دقيقة للفرن",
+      "expected_intent": "set_timer",
+      "expected_slots": {
+        "duration_minutes": 20
+      },
+      "intent": "set_timer",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "موقت عشرين دقيقه للفرن",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "الجو عامل ايه في جدة بكرة",
+      "expected_intent": "weather",
+      "expected_slots": {
+        "city": "جدة"
+      },
+      "intent": "weather",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "الجو عامل ايه في جده بكره",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "فاضل قد ايه على أذان العشا",
+      "expected_intent": "prayer_time",
+      "expected_slots": {
+        "prayer": "العشاء"
+      },
+      "intent": "prayer_time",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "فاضل قد ايه علي اذان العشا",
+      "intent_correct": true,
+      "slots_correct": false
+    },
+    {
+      "phrase": "لخصيلي أخبار الرياضة",
+      "expected_intent": "news_summary",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "normalized": "لخصيلي اخبار الرياضه",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "لا استني ما تشغليش نور الصالة",
+      "expected_intent": "negated",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {
+        "room": "الصالة",
+        "device": "النور"
+      },
+      "confidence": "fallback",
+      "normalized": "لا استني ما تشغليش نور الصاله",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "شغلي النور لا استني اقفليه",
+      "expected_intent": "light_off",
+      "expected_slots": {},
+      "intent": "light_on",
+      "slots": {
+        "device": "النور"
+      },
+      "confidence": "high",
+      "normalized": "شغلي النور لا استني اقفليه",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "اسكتي خالص",
+      "expected_intent": "stop",
+      "expected_slots": {},
+      "intent": "stop",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "اسكتي خالص",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "خفضي إضاءة أوضة النوم للنص",
+      "expected_intent": "dim_light",
+      "expected_slots": {
+        "room": "أوضة النوم",
+        "brightness_pct": 50
+      },
+      "intent": "general_question",
+      "slots": {
+        "room": "أوضة النوم",
+        "device": "النور"
+      },
+      "confidence": "fallback",
+      "normalized": "خفضي اضاءه اوضه النوم للنص",
+      "intent_correct": false,
+      "slots_correct": false
+    },
+    {
+      "phrase": "شغلي نور الصالة واطفي التكييف",
+      "expected_intent": "compound_light_and_ac",
+      "expected_slots": {},
+      "intent": "ac_off",
+      "slots": {
+        "room": "الصالة",
+        "device": "النور"
+      },
+      "confidence": "high",
+      "normalized": "شغلي نور الصاله واطفي التكييف",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "الساعة كام دلوقتي",
+      "expected_intent": "time_query",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "normalized": "الساعه كام دلوقتي",
+      "intent_correct": false,
+      "slots_correct": true
+    },
+    {
+      "phrase": "النهاردة ايه في الأخبار",
+      "expected_intent": "news_summary",
+      "expected_slots": {},
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "normalized": "النهارده ايه في الاخبار",
+      "intent_correct": false,
+      "slots_correct": true
+    }
+  ]
+}

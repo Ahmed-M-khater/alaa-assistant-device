@@ -1,0 +1,164 @@
+{
+  "engine": "local loop: intent_router -> reply.py -> tiny-voca-neural arzcs_female ONNX (no PyTorch, no network)",
+  "model_load_seconds": 0.511,
+  "frontend_warmup_seconds": 3.049,
+  "combined_file": "samples/local-loop-ahmed-six-replies-female.wav",
+  "combined_audio_seconds": 29.973,
+  "total_loop_seconds": 3.254,
+  "rows": [
+    {
+      "input_transcript": "يا ايماني شغل النور الصالة",
+      "intent": "light_on",
+      "slots": {
+        "room": "الصالة",
+        "device": "النور"
+      },
+      "confidence": "high",
+      "reply_text": "تمام يا أحمد، شغّلت نور الصالة.",
+      "route_seconds": 0.0013,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "تمام يا أحمد، شغّلت نور الصالة."
+      ],
+      "audio_seconds": 2.891,
+      "phonemize_seconds": 0.109,
+      "inference_seconds": 0.148,
+      "normalize_seconds": 0.0007,
+      "tts_total_seconds": 0.258,
+      "rtf": 0.089,
+      "rms_before_dbfs": -27.39,
+      "gain_db": 9.39,
+      "peak_after": 0.8649,
+      "loop_total_seconds": 0.259
+    },
+    {
+      "input_transcript": "اطفئي التكييف بعد نص ساعة",
+      "intent": "ac_off",
+      "slots": {
+        "device": "التكييف",
+        "delay_minutes": 30
+      },
+      "confidence": "high",
+      "reply_text": "حاضر، هطفي التكييف بعد نص ساعة.",
+      "route_seconds": 0.0012,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "حاضر، هطفي التكييف بعد نص ساعة."
+      ],
+      "audio_seconds": 3.093,
+      "phonemize_seconds": 0.32,
+      "inference_seconds": 0.275,
+      "normalize_seconds": 0.0006,
+      "tts_total_seconds": 0.596,
+      "rtf": 0.1925,
+      "rms_before_dbfs": -31.27,
+      "gain_db": 13.27,
+      "peak_after": 0.89,
+      "loop_total_seconds": 0.597
+    },
+    {
+      "input_transcript": "فكريني بكرة الساعة سبعة الصبح باجتماع الشغل",
+      "intent": "reminder",
+      "slots": {
+        "when_day": "بكرة",
+        "when_hour": 7,
+        "when_period": "الصبح"
+      },
+      "confidence": "high",
+      "reply_text": "تمام، هفكّرك بكرة الساعة سبعة الصبح.",
+      "route_seconds": 0.0023,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "تمام، هفكّرك بكرة الساعة سبعة الصبح."
+      ],
+      "audio_seconds": 3.221,
+      "phonemize_seconds": 0.209,
+      "inference_seconds": 0.212,
+      "normalize_seconds": 0.0005,
+      "tts_total_seconds": 0.422,
+      "rtf": 0.1308,
+      "rms_before_dbfs": -28.94,
+      "gain_db": 10.94,
+      "peak_after": 0.89,
+      "loop_total_seconds": 0.424
+    },
+    {
+      "input_transcript": "ايه اخبار الطقس في الرياض النهاردة",
+      "intent": "weather",
+      "slots": {
+        "city": "الرياض"
+      },
+      "confidence": "high",
+      "reply_text": "معلش يا أحمد، لسه ما ربطتش خدمة الطقس، فمش عارفة أقولك الجو في الرياض دلوقتي.",
+      "route_seconds": 0.0649,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "معلش يا أحمد، لسه ما ربطتش خدمة الطقس، فمش عارفة أقولك الجو في الرياض دلوقتي."
+      ],
+      "audio_seconds": 6.549,
+      "phonemize_seconds": 0.215,
+      "inference_seconds": 0.315,
+      "normalize_seconds": 0.0009,
+      "tts_total_seconds": 0.531,
+      "rtf": 0.081,
+      "rms_before_dbfs": -28.09,
+      "gain_db": 10.09,
+      "peak_after": 0.89,
+      "loop_total_seconds": 0.596
+    },
+    {
+      "input_transcript": "شغل موسيقى هادية في اوضة النوم",
+      "intent": "play_music",
+      "slots": {
+        "room": "أوضة النوم",
+        "device": "الموسيقى",
+        "mood": "هادية"
+      },
+      "confidence": "high",
+      "reply_text": "حاضر، شغّلت موسيقى هادية في أوضة النوم.",
+      "route_seconds": 0.001,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "حاضر، شغّلت موسيقى هادية في أوضة النوم."
+      ],
+      "audio_seconds": 3.499,
+      "phonemize_seconds": 0.449,
+      "inference_seconds": 0.136,
+      "normalize_seconds": 0.0006,
+      "tts_total_seconds": 0.586,
+      "rtf": 0.1673,
+      "rms_before_dbfs": -30.4,
+      "gain_db": 12.4,
+      "peak_after": 0.89,
+      "loop_total_seconds": 0.587
+    },
+    {
+      "input_transcript": "ما هي عاصمة اليابان",
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "reply_text": "معلش يا أحمد، السؤال ده بره الأوامر اللي أعرف أنفذها محليًا دلوقتي، ولسه ما وصلتش بنموذج الأسئلة العامة.",
+      "route_seconds": 0.0011,
+      "reply_seconds": 0.0,
+      "voice": "arzcs_female",
+      "sentences": [
+        "معلش يا أحمد، السؤال ده بره الأوامر اللي أعرف أنفذها محليًا دلوقتي، ولسه ما وصلتش بنموذج الأسئلة العامة."
+      ],
+      "audio_seconds": 8.469,
+      "phonemize_seconds": 0.28,
+      "inference_seconds": 0.507,
+      "normalize_seconds": 0.0032,
+      "tts_total_seconds": 0.79,
+      "rtf": 0.0929,
+      "rms_before_dbfs": -29.37,
+      "gain_db": 11.37,
+      "peak_after": 0.89,
+      "loop_total_seconds": 0.791
+    }
+  ]
+}

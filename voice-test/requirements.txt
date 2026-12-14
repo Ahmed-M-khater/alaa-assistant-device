@@ -1,0 +1,8 @@
+# إصدارات مجرّبة فعليًا في هذه الحزمة (Python 3.12، CPU)
+faster-whisper==1.2.1
+piper-tts==1.9.0
+# الحلقة المحلية (tts_local.py): tiny-voca المصري عبر ONNX دون PyTorch
+onnxruntime==1.32.0
+numpy==2.5.5
+# ملحوظة: فكّ الصوت يتم بالمكتبة القياسية في run_smoke.py،
+# لأن PyAV الحديث (av>=19) كسر توافق faster-whisper في decode_audio.

@@ -1,0 +1,208 @@
+{
+  "stage": "stt",
+  "engine": "faster-whisper",
+  "model": "base",
+  "compute_type": "int8",
+  "cpu_threads": 4,
+  "beam_size": 5,
+  "audio_dir": "samples",
+  "model_load_seconds": 2.5,
+  "rows": [
+    {
+      "id": 1,
+      "reference": "يا أماني، شغّلي نور الصالة.",
+      "hypothesis": "يا أماني شغالي نور الصالة",
+      "audio_seconds": 3.12,
+      "stt_seconds": 2.6,
+      "stt_rtf": 0.832
+    },
+    {
+      "id": 2,
+      "reference": "اطفي التكييف بعد نص ساعة.",
+      "hypothesis": "أطف التكيفة بعد نصي ساعة",
+      "audio_seconds": 3.0,
+      "stt_seconds": 2.31,
+      "stt_rtf": 0.77
+    },
+    {
+      "id": 3,
+      "reference": "فكّريني بكرة الساعة سبعة الصبح باجتماع الشغل.",
+      "hypothesis": "فكريني بكورة الساعة سبعة الصبح بشتماع الشرلي",
+      "audio_seconds": 5.17,
+      "stt_seconds": 2.87,
+      "stt_rtf": 0.556
+    },
+    {
+      "id": 4,
+      "reference": "إيه أخبار الطقس في الرياض النهارده؟",
+      "hypothesis": "إيه أخبار الطقس في الرياد النهار ده",
+      "audio_seconds": 3.96,
+      "stt_seconds": 2.4,
+      "stt_rtf": 0.607
+    },
+    {
+      "id": 5,
+      "reference": "شغّل موسيقى هادية في أوضة النوم.",
+      "hypothesis": "شغل موسيقى هادية في أوضة النومي",
+      "audio_seconds": 4.01,
+      "stt_seconds": 2.41,
+      "stt_rtf": 0.603
+    },
+    {
+      "id": 6,
+      "reference": "ما هي عاصمة اليابان؟",
+      "hypothesis": "ما هي عاصمة الياباً?",
+      "audio_seconds": 2.18,
+      "stt_seconds": 2.1,
+      "stt_rtf": 0.964
+    },
+    {
+      "id": 7,
+      "reference": "اضبط مؤقتًا لمدة عشر دقائق.",
+      "hypothesis": "اتبط مؤقة لمدة عشر دقائق",
+      "audio_seconds": 3.51,
+      "stt_seconds": 2.66,
+      "stt_rtf": 0.757
+    },
+    {
+      "id": 8,
+      "reference": "كم تبقى من الوقت على أذان المغرب؟",
+      "hypothesis": "كم تبقى من الوقت على أذان المغر",
+      "audio_seconds": 3.59,
+      "stt_seconds": 2.43,
+      "stt_rtf": 0.677
+    },
+    {
+      "id": 9,
+      "reference": "افتح الستائر وخفّض إضاءة المكتب إلى خمسين في المية.",
+      "hypothesis": "إفتح ستائر وخفض إضاءة المكتب إلى 50 في الميط",
+      "audio_seconds": 6.01,
+      "stt_seconds": 2.62,
+      "stt_rtf": 0.435
+    },
+    {
+      "id": 10,
+      "reference": "ذكّرني بشراء حليب وخبز وقهوة عربية.",
+      "hypothesis": "ذكرني بشراء حليب وخبز وقهة عربية.",
+      "audio_seconds": 4.96,
+      "stt_seconds": 2.39,
+      "stt_rtf": 0.482
+    },
+    {
+      "id": 11,
+      "reference": "هل يمكنك تلخيص آخر الأخبار التقنية؟",
+      "hypothesis": "هل يمكنك تلخيس آخر الأخبار التقنية؟",
+      "audio_seconds": 4.52,
+      "stt_seconds": 2.46,
+      "stt_rtf": 0.544
+    },
+    {
+      "id": 12,
+      "reference": "وقّف الصوت، أنا عايز أكمل كلامي.",
+      "hypothesis": "وقف الصوتو أنا عايز أكمل كلامي",
+      "audio_seconds": 3.94,
+      "stt_seconds": 2.4,
+      "stt_rtf": 0.61
+    }
+  ],
+  "results": [
+    {
+      "id": 1,
+      "reference": "يا أماني، شغّلي نور الصالة.",
+      "hypothesis": "يا أماني شغالي نور الصالة",
+      "audio_seconds": 3.12,
+      "stt_seconds": 2.6,
+      "stt_rtf": 0.832
+    },
+    {
+      "id": 2,
+      "reference": "اطفي التكييف بعد نص ساعة.",
+      "hypothesis": "أطف التكيفة بعد نصي ساعة",
+      "audio_seconds": 3.0,
+      "stt_seconds": 2.31,
+      "stt_rtf": 0.77
+    },
+    {
+      "id": 3,
+      "reference": "فكّريني بكرة الساعة سبعة الصبح باجتماع الشغل.",
+      "hypothesis": "فكريني بكورة الساعة سبعة الصبح بشتماع الشرلي",
+      "audio_seconds": 5.17,
+      "stt_seconds": 2.87,
+      "stt_rtf": 0.556
+    },
+    {
+      "id": 4,
+      "reference": "إيه أخبار الطقس في الرياض النهارده؟",
+      "hypothesis": "إيه أخبار الطقس في الرياد النهار ده",
+      "audio_seconds": 3.96,
+      "stt_seconds": 2.4,
+      "stt_rtf": 0.607
+    },
+    {
+      "id": 5,
+      "reference": "شغّل موسيقى هادية في أوضة النوم.",
+      "hypothesis": "شغل موسيقى هادية في أوضة النومي",
+      "audio_seconds": 4.01,
+      "stt_seconds": 2.41,
+      "stt_rtf": 0.603
+    },
+    {
+      "id": 6,
+      "reference": "ما هي عاصمة اليابان؟",
+      "hypothesis": "ما هي عاصمة الياباً?",
+      "audio_seconds": 2.18,
+      "stt_seconds": 2.1,
+      "stt_rtf": 0.964
+    },
+    {
+      "id": 7,
+      "reference": "اضبط مؤقتًا لمدة عشر دقائق.",
+      "hypothesis": "اتبط مؤقة لمدة عشر دقائق",
+      "audio_seconds": 3.51,
+      "stt_seconds": 2.66,
+      "stt_rtf": 0.757
+    },
+    {
+      "id": 8,
+      "reference": "كم تبقى من الوقت على أذان المغرب؟",
+      "hypothesis": "كم تبقى من الوقت على أذان المغر",
+      "audio_seconds": 3.59,
+      "stt_seconds": 2.43,
+      "stt_rtf": 0.677
+    },
+    {
+      "id": 9,
+      "reference": "افتح الستائر وخفّض إضاءة المكتب إلى خمسين في المية.",
+      "hypothesis": "إفتح ستائر وخفض إضاءة المكتب إلى 50 في الميط",
+      "audio_seconds": 6.01,
+      "stt_seconds": 2.62,
+      "stt_rtf": 0.435
+    },
+    {
+      "id": 10,
+      "reference": "ذكّرني بشراء حليب وخبز وقهوة عربية.",
+      "hypothesis": "ذكرني بشراء حليب وخبز وقهة عربية.",
+      "audio_seconds": 4.96,
+      "stt_seconds": 2.39,
+      "stt_rtf": 0.482
+    },
+    {
+      "id": 11,
+      "reference": "هل يمكنك تلخيص آخر الأخبار التقنية؟",
+      "hypothesis": "هل يمكنك تلخيس آخر الأخبار التقنية؟",
+      "audio_seconds": 4.52,
+      "stt_seconds": 2.46,
+      "stt_rtf": 0.544
+    },
+    {
+      "id": 12,
+      "reference": "وقّف الصوت، أنا عايز أكمل كلامي.",
+      "hypothesis": "وقف الصوتو أنا عايز أكمل كلامي",
+      "audio_seconds": 3.94,
+      "stt_seconds": 2.4,
+      "stt_rtf": 0.61
+    }
+  ],
+  "total_audio_seconds": 47.97,
+  "total_stt_seconds": 29.65
+}

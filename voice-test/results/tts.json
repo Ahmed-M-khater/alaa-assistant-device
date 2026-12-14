@@ -1,0 +1,94 @@
+{
+  "stage": "tts",
+  "engine": "piper-tts",
+  "voice": "ar_JO-kareem-medium",
+  "model_load_seconds": 1.35,
+  "rows": [
+    {
+      "id": 1,
+      "file": "samples/phrase-01.wav",
+      "audio_seconds": 3.12,
+      "tts_seconds": 1.628,
+      "tts_rtf": 0.521
+    },
+    {
+      "id": 2,
+      "file": "samples/phrase-02.wav",
+      "audio_seconds": 3.0,
+      "tts_seconds": 1.312,
+      "tts_rtf": 0.438
+    },
+    {
+      "id": 3,
+      "file": "samples/phrase-03.wav",
+      "audio_seconds": 5.17,
+      "tts_seconds": 1.713,
+      "tts_rtf": 0.332
+    },
+    {
+      "id": 4,
+      "file": "samples/phrase-04.wav",
+      "audio_seconds": 3.96,
+      "tts_seconds": 1.698,
+      "tts_rtf": 0.429
+    },
+    {
+      "id": 5,
+      "file": "samples/phrase-05.wav",
+      "audio_seconds": 4.01,
+      "tts_seconds": 1.413,
+      "tts_rtf": 0.353
+    },
+    {
+      "id": 6,
+      "file": "samples/phrase-06.wav",
+      "audio_seconds": 2.18,
+      "tts_seconds": 1.168,
+      "tts_rtf": 0.535
+    },
+    {
+      "id": 7,
+      "file": "samples/phrase-07.wav",
+      "audio_seconds": 3.51,
+      "tts_seconds": 1.312,
+      "tts_rtf": 0.374
+    },
+    {
+      "id": 8,
+      "file": "samples/phrase-08.wav",
+      "audio_seconds": 3.59,
+      "tts_seconds": 1.282,
+      "tts_rtf": 0.357
+    },
+    {
+      "id": 9,
+      "file": "samples/phrase-09.wav",
+      "audio_seconds": 6.01,
+      "tts_seconds": 1.934,
+      "tts_rtf": 0.322
+    },
+    {
+      "id": 10,
+      "file": "samples/phrase-10.wav",
+      "audio_seconds": 4.96,
+      "tts_seconds": 1.532,
+      "tts_rtf": 0.309
+    },
+    {
+      "id": 11,
+      "file": "samples/phrase-11.wav",
+      "audio_seconds": 4.52,
+      "tts_seconds": 1.371,
+      "tts_rtf": 0.304
+    },
+    {
+      "id": 12,
+      "file": "samples/phrase-12.wav",
+      "audio_seconds": 3.94,
+      "tts_seconds": 1.436,
+      "tts_rtf": 0.365
+    }
+  ],
+  "total_audio_seconds": 47.97,
+  "total_tts_seconds": 17.8
+}

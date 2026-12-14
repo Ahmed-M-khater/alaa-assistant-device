@@ -1,0 +1,6 @@
+.venv/
+.venv-tiny/
+models/
+samples/
+recordings/
+__pycache__/

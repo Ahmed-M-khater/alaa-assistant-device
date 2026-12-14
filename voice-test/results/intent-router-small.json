@@ -1,0 +1,156 @@
+{
+  "correct": 12,
+  "total": 12,
+  "rows": [
+    {
+      "id": 1,
+      "hypothesis": "يا أماني شغلي نور صالتي",
+      "expected": "light_on",
+      "intent": "light_on",
+      "slots": {
+        "room": "الصالة",
+        "device": "النور"
+      },
+      "confidence": "high",
+      "normalized": "يا اماني شغلي نور صالتي",
+      "correct": true
+    },
+    {
+      "id": 2,
+      "hypothesis": "أطف التكيف بعد نص ساعة",
+      "expected": "ac_off",
+      "intent": "ac_off",
+      "slots": {
+        "device": "التكييف",
+        "delay_minutes": 30
+      },
+      "confidence": "high",
+      "normalized": "اطف التكيف بعد نص ساعه",
+      "correct": true
+    },
+    {
+      "id": 3,
+      "hypothesis": "فاكريني بكورة الساعة سبعة الصبح باجتماع الشغلي",
+      "expected": "reminder",
+      "intent": "reminder",
+      "slots": {
+        "when_day": "بكرة",
+        "when_hour": 7,
+        "when_period": "الصبح"
+      },
+      "confidence": "high",
+      "normalized": "فاكريني بكوره الساعه سبعه الصبح باجتماع الشغلي",
+      "correct": true
+    },
+    {
+      "id": 4,
+      "hypothesis": "إيه أخبار الطقس في الرياض النهارده",
+      "expected": "weather",
+      "intent": "weather",
+      "slots": {
+        "city": "الرياض"
+      },
+      "confidence": "high",
+      "normalized": "ايه اخبار الطقس في الرياض النهارده",
+      "correct": true
+    },
+    {
+      "id": 5,
+      "hypothesis": "شغل موسق هادية في أوضة النوم",
+      "expected": "play_music",
+      "intent": "play_music",
+      "slots": {
+        "room": "أوضة النوم",
+        "device": "الموسيقى",
+        "mood": "هادية"
+      },
+      "confidence": "high",
+      "normalized": "شغل موسق هاديه في اوضه النوم",
+      "correct": true
+    },
+    {
+      "id": 6,
+      "hypothesis": "ما هي عاصمة الياباً",
+      "expected": "general_question",
+      "intent": "general_question",
+      "slots": {},
+      "confidence": "fallback",
+      "normalized": "ما هي عاصمه اليابا",
+      "correct": true
+    },
+    {
+      "id": 7,
+      "hypothesis": "ادبط مؤقّة لمدة عشر دقائق",
+      "expected": "set_timer",
+      "intent": "set_timer",
+      "slots": {
+        "duration_minutes": 10
+      },
+      "confidence": "high",
+      "normalized": "ادبط موقه لمده عشر دقايق",
+      "correct": true
+    },
+    {
+      "id": 8,
+      "hypothesis": "كم تبقى من الوقت على أذان المغرب؟",
+      "expected": "prayer_time",
+      "intent": "prayer_time",
+      "slots": {
+        "prayer": "المغرب"
+      },
+      "confidence": "high",
+      "normalized": "كم تبقي من الوقت علي اذان المغرب",
+      "correct": true
+    },
+    {
+      "id": 9,
+      "hypothesis": "افتح الستائر وخفض اضاءة المكتب إلى خمسين في الميت",
+      "expected": "compound_curtains_and_dim",
+      "intent": "compound_curtains_and_dim",
+      "slots": {
+        "room": "المكتب",
+        "device": "النور",
+        "brightness_pct": 50
+      },
+      "confidence": "high",
+      "normalized": "افتح الستاير وخفض اضاءه المكتب الي خمسين في الميت",
+      "correct": true
+    },
+    {
+      "id": 10,
+      "hypothesis": "ذكرني بشراء حليب وخبز وقهوة عربيت",
+      "expected": "shopping_reminder",
+      "intent": "shopping_reminder",
+      "slots": {
+        "items": [
+          "حليب",
+          "خبز",
+          "قهوة"
+        ]
+      },
+      "confidence": "high",
+      "normalized": "ذكرني بشراء حليب وخبز وقهوه عربيت",
+      "correct": true
+    },
+    {
+      "id": 11,
+      "hypothesis": "هل يمكنك تلخيص آخر الأخبار التقنية؟",
+      "expected": "news_summary",
+      "intent": "news_summary",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "هل يمكنك تلخيص اخر الاخبار التقنيه",
+      "correct": true
+    },
+    {
+      "id": 12,
+      "hypothesis": "وقف الصوت أنا عايز أكمل كلامي",
+      "expected": "stop",
+      "intent": "stop",
+      "slots": {},
+      "confidence": "high",
+      "normalized": "وقف الصوت انا عايز اكمل كلامي",
+      "correct": true
+    }
+  ]
+}

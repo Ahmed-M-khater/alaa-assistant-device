@@ -1,0 +1,45 @@
+{
+  "engine": "oddadmix/tiny-voca-neural-egyptian-code-switching (ONNX fp32)",
+  "text": "تمام يا أحمد، شغّلت نور الصالة. حاضر، هطفي التكييف بعد نص ساعة. تمام، هفكّرك بكرة الساعة سبعة الصبح باجتماع الشغل. عاصمة اليابان هي طوكيو.",
+  "addressee_gender_detected": "m",
+  "sentences": [
+    "تمام يا أحمد، شغّلت نور الصالة.",
+    "حاضر، هطفي التكييف بعد نص ساعة.",
+    "تمام، هفكّرك بكرة الساعة سبعة الصبح باجتماع الشغل.",
+    "عاصمة اليابان هي طوكيو."
+  ],
+  "phoneme_tokens_per_sentence": [
+    37,
+    37,
+    61,
+    31
+  ],
+  "unknown_symbols": [
+    [],
+    [],
+    [],
+    []
+  ],
+  "onnx_session_load_seconds": 0.593,
+  "phonemize_seconds_all_sentences": 0.65,
+  "rows": [
+    {
+      "voice": "arzcs_female",
+      "file": "samples/preview-replies-egyptian-tinyvoca-female.wav",
+      "bytes": 588844,
+      "audio_seconds": 12.267,
+      "inference_seconds": 0.628,
+      "rtf_inference_only": 0.0512,
+      "peak_before_normalization": 0.4189
+    },
+    {
+      "voice": "arzcs_male",
+      "file": "samples/preview-replies-egyptian-tinyvoca-male.wav",
+      "bytes": 608300,
+      "audio_seconds": 12.672,
+      "inference_seconds": 0.567,
+      "rtf_inference_only": 0.0447,
+      "peak_before_normalization": 0.3491
+    }
+  ]
+}
