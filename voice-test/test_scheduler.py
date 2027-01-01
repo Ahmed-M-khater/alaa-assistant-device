@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """اختبارات الجدولة الدائمة: لا مهمة تضيع بصمت عند إعادة التشغيل."""
 import datetime
+import sqlite3
 import os
 import tempfile
 import unittest
@@ -109,6 +110,103 @@ class TestExecutorWithScheduler(unittest.TestCase):
         self.assertIn("ما ردش", fired[0]["announcement"])
         self.assertNotIn("طفيت", fired[0]["announcement"])
         self.assertEqual(self.sched.pending(), [])  # سُجلت failed لا pending
+
+    def test_announcement_saved_before_job_completes(self):
+        # انهيار بعد حفظ الإعلان وقبل complete: المهمة تعود وتُطلق
+        # ثانية بنفس مفتاح عدم التكرار، فلا يضيع الإعلان ولا يتكرر.
+        self.sched.schedule("reminder", {}, T0)
+        saved = []
+        real_complete = self.sched.complete
+
+        def crash_once(job_id, ok, detail=""):
+            self.sched.complete = real_complete
+            raise RuntimeError("simulated crash before complete")
+
+        self.sched.complete = crash_once
+        with self.assertRaises(RuntimeError):
+            self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append((text, dedupe_key)))
+        self.assertEqual(len(saved), 1)          # الإعلان حُفظ أولًا
+        self.assertEqual(self.sched.pending(), [])  # عالقة firing
+        self.assertEqual(self.sched.recover_firing(), 1)  # إعادة إقلاع
+        fired = self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append((text, dedupe_key)))
+        self.assertTrue(fired[0]["ok"])
+        self.assertEqual(len(saved), 2)          # أُعيد الحفظ بنفس المفتاح
+        self.assertEqual(saved[0][1], saved[1][1])  # فيُتجاهل عند الطابور
+        self.assertTrue(saved[0][1].startswith("job:"))
+        self.assertEqual(self.sched.pending(), [])
+
+    def test_announce_failure_releases_job_for_retry(self):
+        # فشل حفظ الإعلان نفسه: المهمة ترجع pending فورًا للمحاولة
+        # التالية بدل أن تعلق firing حتى إعادة التشغيل.
+        self.sched.schedule("reminder", {}, T0)
+
+        def broken_queue(text, dedupe_key=None):
+            raise OSError("announcements.db unavailable")
+
+        with self.assertRaises(OSError):
+            self.ex.fire_due(T0, announce=broken_queue)
+        self.assertEqual(len(self.sched.pending()), 1)
+        saved = []
+        fired = self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append((text, dedupe_key)))
+        self.assertTrue(fired[0]["ok"])
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(self.sched.pending(), [])
+
+    def test_announce_failure_releases_whole_claimed_batch(self):
+        # claim_due يطالب بكل المستحق دفعة واحدة: فشل إعلان الأولى
+        # كان يحررها وحدها ويترك البقية عالقة firing حتى إعادة
+        # التشغيل رغم أنها لم تُعالج أصلًا.
+        self.sched.schedule("reminder", {}, T0)
+        self.sched.schedule("set_timer", {"duration_minutes": 5}, T0)
+
+        def broken_queue(text, dedupe_key=None):
+            raise OSError("announcements.db unavailable")
+
+        with self.assertRaises(OSError):
+            self.ex.fire_due(T0, announce=broken_queue)
+        self.assertEqual(len(self.sched.pending()), 2)  # لا عالق firing
+        self.assertEqual(self.sched.recover_firing(), 0)
+        saved = []
+        fired = self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append((text, dedupe_key)))
+        self.assertEqual(len(fired), 2)
+        self.assertEqual(len(saved), 2)
+        self.assertEqual(self.sched.pending(), [])
+
+    def test_poison_job_does_not_block_rest_of_batch(self):
+        # مهمة مسمومة تتصدر الدفعة (slots تالفة ترفع TypeError عند
+        # صياغة الإعلان): كانت تمنع المؤقت السليم بعدها في كل
+        # محاولة، لأن claim_due يعيدها أولًا دائمًا. الآن تُعزل
+        # وحدها pending، والمؤقت ينطلق ويُحفظ إعلانه، ثم يُرفع
+        # الخطأ بعد الدفعة حتى لا يمر الفشل بصمت.
+        self.sched.schedule("reminder", {"items": 123}, T0)
+        self.sched.schedule("set_timer", {"duration_minutes": 5}, T0)
+        saved = []
+        with self.assertRaises(TypeError):
+            self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append(text))
+        self.assertEqual(saved, ["يا أحمد، المؤقت خلص."])
+        pending = self.sched.pending()
+        self.assertEqual([j["intent"] for j in pending], ["reminder"])
+        self.assertEqual(self.sched.recover_firing(), 0)
+
+    def test_corrupt_slots_row_does_not_strand_batch(self):
+        # فساد فعلي في عمود slots (لا مجرد قيمة غريبة داخله):
+        # claim_due كان يعلّم الدفعة firing ويلتزم، ثم يرفع
+        # JSONDecodeError أثناء تحويل الصفوف، فيعلق المؤقت السليم
+        # مع المسموم حتى إعادة التشغيل ويتكرر الحجب للأبد.
+        bad = self.sched.schedule("reminder", {}, T0)
+        self.sched.schedule("set_timer", {"duration_minutes": 5}, T0)
+        con = sqlite3.connect(self.path)
+        con.execute("UPDATE jobs SET slots='not-json' WHERE id=?", (bad,))
+        con.commit()
+        con.close()
+        saved = []
+        with self.assertRaises(ValueError):
+            self.ex.fire_due(T0, announce=lambda text, dedupe_key=None: saved.append(text))
+        self.assertEqual(saved, ["يا أحمد، المؤقت خلص."])
+        pending = self.sched.pending()  # لا ترفع هي الأخرى
+        self.assertEqual([j["id"] for j in pending], [bad])
+        self.assertIn("corrupt slots", pending[0]["slots_error"])
+        self.assertEqual(self.sched.recover_firing(), 0)
 
 
 if __name__ == "__main__":

@@ -119,15 +119,180 @@ class OrchestratorTest(unittest.TestCase):
         # detail never leaks to the device
         self.assertNotIn("whisper died", str(turn.control))
 
-    def test_real_router_and_reply_wired_in(self):
-        from intent_router import route
-        from reply import reply_for_route
-        self.orch._reply_for = lambda t: reply_for_route(route(t))
+    def test_real_router_and_executor_wired_in(self):
+        # The reply must pass through execution: a light that does not
+        # answer must not produce "شغّلت" anywhere in the full path.
+        from executor import Executor, SimulatedHome, make_reply_for
+        home = SimulatedHome(fail_next={"light"})
+        self.orch._reply_for = make_reply_for(Executor(home))
         self.hello_wake()
         self.speak(frames=2)
         turn = self.ctl({"type": "end_of_speech", "session_id": 100}, 900)
-        self.assertIn("نور الصالة", turn.reply_text)
+        self.assertIn("ما ردش", turn.reply_text)
+        self.assertNotIn("شغّلت", turn.reply_text)
         self.assertTrue(turn.audio)
+        self.assertEqual(home.lights, {})
+
+    def test_announcement_speaks_from_idle_and_ends_idle(self):
+        self.ctl({"type": "hello", "protocol_version": 1,
+                  "device_id": "esp32s3-main", "muted": False}, 0)
+        turn = self.orch.announce("يا أحمد، المؤقت خلص.", 1000)
+        self.assertEqual(turn.announcements, ["يا أحمد، المؤقت خلص."])
+        start = [m for m in turn.control if m["type"] == "tts_start"]
+        self.assertTrue(start and start[0]["announcement"])
+        sid = start[0]["session_id"]
+        self.assertTrue(all(AudioFrame.decode(b).session_id == sid
+                            for b in turn.audio))
+        self.assertEqual(self.orch.session.state, State.SPEAKING)
+        self.ctl({"type": "tts_done", "session_id": sid}, 3000)
+        self.assertEqual(self.orch.session.state, State.IDLE)
+
+    def test_announcement_queues_while_muted_then_flushes_on_unmute(self):
+        self.ctl({"type": "hello", "protocol_version": 1,
+                  "device_id": "esp32s3-main", "muted": True}, 0)
+        turn = self.orch.announce("يا أحمد، ده التذكير اللي طلبته.", 1000)
+        self.assertEqual(turn.audio, [])
+        self.assertEqual(self.orch.pending_announcements, 1)
+        turn = self.ctl({"type": "unmute"}, 2000)
+        self.assertEqual(turn.announcements,
+                         ["يا أحمد، ده التذكير اللي طلبته."])
+        self.assertTrue(turn.audio)
+        self.assertEqual(self.orch.pending_announcements, 0)
+
+
+    def _persistent_orch(self, db):
+        return PiOrchestrator(
+            transcribe=lambda pcm, sr: "", reply_for=lambda t: "",
+            synthesize=fake_tts, announcement_db_path=db)
+
+    def test_queued_announcement_survives_restart(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            db = f"{d}/ann.db"
+            orch = self._persistent_orch(db)
+            orch.on_control({"type": "hello", "protocol_version": 1,
+                             "device_id": "esp32s3-main", "muted": True,
+                             "seq": 0}, 0)
+            orch.announce("يا أحمد، ده التذكير اللي طلبته.", 1000)
+            self.assertEqual(orch.pending_announcements, 1)
+            orch.close()  # Pi restart while muted
+            orch2 = self._persistent_orch(db)
+            self.assertEqual(orch2.pending_announcements, 1)
+            turn = orch2.on_control(
+                {"type": "hello", "protocol_version": 1,
+                 "device_id": "esp32s3-main", "muted": False, "seq": 0},
+                2000)
+            self.assertEqual(turn.announcements,
+                             ["يا أحمد، ده التذكير اللي طلبته."])
+            sid = [m for m in turn.control
+                   if m["type"] == "tts_start"][0]["session_id"]
+            orch2.on_control({"type": "tts_done", "session_id": sid,
+                              "seq": 1}, 4000)
+            orch2.close()
+            orch3 = self._persistent_orch(db)  # done means gone
+            self.assertEqual(orch3.pending_announcements, 0)
+            orch3.close()
+
+    def test_crash_mid_announcement_replays_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            db = f"{d}/ann.db"
+            orch = self._persistent_orch(db)
+            orch.on_control({"type": "hello", "protocol_version": 1,
+                             "device_id": "esp32s3-main", "muted": False,
+                             "seq": 0}, 0)
+            turn = orch.announce("يا أحمد، المؤقت خلص.", 1000)
+            self.assertEqual(len(turn.announcements), 1)
+            orch.close()  # crash before tts_done
+            orch2 = self._persistent_orch(db)
+            self.assertEqual(orch2.pending_announcements, 1)
+            turn = orch2.on_control(
+                {"type": "hello", "protocol_version": 1,
+                 "device_id": "esp32s3-main", "muted": False, "seq": 0},
+                2000)
+            self.assertEqual(turn.announcements, ["يا أحمد، المؤقت خلص."])
+            orch2.close()
+
+    def test_refired_job_announcement_is_not_duplicated(self):
+        # Crash after the announcement is persisted but before the job
+        # is marked done: on reboot the job refires and re-queues its
+        # announcement under the same dedupe key -- spoken once.
+        import datetime
+        import tempfile
+        from executor import Executor, SimulatedHome
+        from scheduler import PersistentScheduler
+        tz = datetime.timezone(datetime.timedelta(hours=3))
+        now = datetime.datetime(2026, 12, 18, 12, 0, tzinfo=tz)
+        with tempfile.TemporaryDirectory() as d:
+            sched = PersistentScheduler(f"{d}/jobs.db")
+            sched.schedule("reminder", {}, now)
+            ex = Executor(SimulatedHome(), scheduler=sched,
+                          now_fn=lambda: now)
+            orch = self._persistent_orch(f"{d}/ann.db")
+            orch.on_control({"type": "hello", "protocol_version": 1,
+                             "device_id": "esp32s3-main", "muted": True,
+                             "seq": 0}, 0)
+            real_complete = sched.complete
+            def crash_once(job_id, ok, detail=""):
+                sched.complete = real_complete
+                raise RuntimeError("crash before complete")
+            sched.complete = crash_once
+            # poll_due carries the failure on Turn.error instead of
+            # raising (raising would discard the turn's audio/control)
+            turn = orch.poll_due(ex, 1000, now=now)
+            self.assertIsInstance(turn.error, RuntimeError)
+            self.assertEqual(orch.pending_announcements, 1)
+            orch.close(); sched.close()  # Pi restart
+            sched2 = PersistentScheduler(f"{d}/jobs.db")
+            self.assertEqual(sched2.recover_firing(), 1)
+            ex2 = Executor(SimulatedHome(), scheduler=sched2,
+                           now_fn=lambda: now)
+            orch2 = self._persistent_orch(f"{d}/ann.db")
+            self.assertEqual(orch2.pending_announcements, 1)
+            orch2.poll_due(ex2, 2000, now=now)  # refire, same key
+            self.assertEqual(orch2.pending_announcements, 1)
+            self.assertEqual(sched2.pending(), [])
+            turn = orch2.on_control(
+                {"type": "hello", "protocol_version": 1,
+                 "device_id": "esp32s3-main", "muted": False, "seq": 0},
+                3000)
+            self.assertEqual(len(turn.announcements), 1)
+            orch2.close(); sched2.close()
+
+    def test_poll_due_executes_scheduled_ac_and_announces(self):
+        # End to end: delayed AC saved in the persistent scheduler,
+        # fired by poll_due, executed on the backend, spoken as an
+        # announcement -- the path that did not exist before.
+        import datetime
+        import tempfile
+        from executor import Executor, SimulatedHome, make_reply_for
+        from scheduler import PersistentScheduler
+        tz = datetime.timezone(datetime.timedelta(hours=3))
+        now = datetime.datetime(2026, 12, 14, 18, 0, tzinfo=tz)
+        with tempfile.TemporaryDirectory() as d:
+            sched = PersistentScheduler(f"{d}/jobs.db")
+            home = SimulatedHome()
+            home.ac_on = True
+            ex = Executor(home, scheduler=sched, now_fn=lambda: now)
+            self.orch._reply_for = make_reply_for(ex)
+            self.hello_wake()
+            self.speak(frames=2)
+            # transcript stub says light; drive the delayed AC directly
+            ex.handle({"intent": "ac_off",
+                       "slots": {"delay_minutes": 30}})
+            self.assertTrue(home.ac_on)  # scheduled, not executed yet
+            turn = self.orch.poll_due(
+                ex, 5000, now=now + datetime.timedelta(minutes=31))
+            # device is mid-session (listening): AC still executes on
+            # time, announcement queues instead of talking over Ahmed
+            self.assertFalse(home.ac_on)
+            self.assertEqual(turn.audio, [])
+            self.assertEqual(self.orch.pending_announcements, 1)
+            turn = self.ctl({"type": "cancel", "session_id": 100}, 6000)
+            self.assertEqual(len(turn.announcements), 1)
+            self.assertIn("التكييف", turn.announcements[0])
+            self.assertTrue(turn.audio)
+            sched.close()
 
 
 if __name__ == "__main__":

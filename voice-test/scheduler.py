@@ -78,6 +78,15 @@ class PersistentScheduler:
                 "UPDATE jobs SET status=?, detail=? WHERE id=?",
                 ("done" if ok else "failed", detail, job_id))
 
+    def release_firing(self, job_id: int) -> bool:
+        """أعد مهمة firing واحدة إلى pending (فشل حفظ إعلانها مثلًا)
+        لتُعاد محاولتها في الفحص التالي بدل أن تعلق حتى إعادة التشغيل."""
+        with self._lock, self._db:
+            cur = self._db.execute(
+                "UPDATE jobs SET status='pending'"
+                " WHERE id=? AND status='firing'", (job_id,))
+            return cur.rowcount == 1
+
     def recover_firing(self) -> int:
         """عند الإقلاع: مهام علقت في firing تعود pending. ارجع بعددها."""
         with self._lock, self._db:
@@ -88,10 +97,21 @@ class PersistentScheduler:
     # -- قراءة/مطالبة ------------------------------------------------------
     @staticmethod
     def _row_to_job(row: sqlite3.Row) -> dict:
+        # slots تالفة في القاعدة (JSON غير صالح أو ليست dict) لا يجب
+        # أن ترفع هنا: claim_due يكون قد علّم الدفعة كلها firing
+        # والتزم، فالرفع يعلّق السليم مع المسموم حتى إعادة التشغيل
+        # ثم يتكرر للأبد. نعيد الخطأ مع المهمة ليعزلها المنفّذ وحده.
+        try:
+            slots = json.loads(row["slots"])
+            if not isinstance(slots, dict):
+                raise TypeError("slots is not a dict")
+            slots_error = None
+        except (ValueError, TypeError) as e:
+            slots, slots_error = {}, f"corrupt slots: {e}"
         due = row["due_epoch"]
         return {
             "id": row["id"], "intent": row["intent"],
-            "slots": json.loads(row["slots"]),
+            "slots": slots, "slots_error": slots_error,
             "due_at": (datetime.datetime.fromtimestamp(
                 due, datetime.timezone.utc) if due is not None else None),
             "status": row["status"], "detail": row["detail"],

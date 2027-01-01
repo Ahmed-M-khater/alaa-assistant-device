@@ -185,37 +185,80 @@ class Executor:
         memory.append({"intent": intent, "slots": slots})
         return "in-memory"
 
-    def fire_due(self, now: datetime.datetime | None = None) -> list[dict]:
+    def fire_due(self, now: datetime.datetime | None = None,
+                 announce=None) -> list[dict]:
         """أطلق كل مهمة مستحقة الآن وارجع بما يجب أن يُقال/يُسجَّل.
 
         كل عنصر: {job_id, intent, ok, announcement}. فشل جهاز عند
         الإطلاق يُقال بصدق في announcement ولا يُسجَّل done.
+
+        ``announce(text, dedupe_key=...)`` اختياري: يُستدعى لحفظ
+        الإعلان دائمًا قبل تعليم المهمة done/failed، ومفتاحه ثابت
+        لكل مهمة (``job:<id>``). الترتيب مقصود: انهيار بعد حفظ
+        الإعلان وقبل الإكمال يعيد المهمة firing -> pending فتُطلق
+        ثانية، لكن حفظ الإعلان الثاني بنفس المفتاح يُتجاهل فلا
+        يتكرر النطق، بينما الترتيب العكسي
+        كان يضيّع الإعلان للأبد لو وقع الانهيار بين الإكمال والحفظ.
+        لو فشل الحفظ نفسه تعود المهمة pending للمحاولة التالية.
+        و``claim_due`` يطالب بكل المستحق دفعة واحدة، فخطأ مهمة
+        واحدة لا يجب أن يوقف الدفعة: مهمة مسمومة (backend يرفع
+        خطأ غير BackendError مثلًا) كانت تتصدر كل محاولة وتمنع
+        مؤقتًا سليمًا بعدها من الانطلاق أبدًا. الآن تُعزل كل مهمة:
+        الفاشلة تعود pending وحدها، وبقية الدفعة تُعالج، ثم يُرفع
+        أول خطأ بعد انتهاء الدفعة حتى لا يمر الفشل بصمت. الاستثناء
+        الوحيد: خطأ ``complete`` نفسه يترك مهمته ``firing`` (حالته
+        غير مؤكدة؛ الاستعادة عند الإقلاع + مفتاح عدم التكرار
+        يغطيانها) لكنه لا يوقف البقية أيضًا.
         """
         if self.scheduler is None:
             return []
         fired = []
-        for job in self.scheduler.claim_due(now or self._now()):
-            intent, slots = job["intent"], dict(job["slots"])
-            if intent in ("ac_on", "ac_off"):
-                slots.pop("delay_minutes", None)
-                result = self._single(intent, slots)
-                ok = result.ok
-                announcement = (make_reply(intent, slots) if ok
-                                else self._failure_text(result))
-                detail = result.detail
-            elif intent == "set_timer":
-                ok, detail = True, ""
-                announcement = "يا أحمد، المؤقت خلص."
-            else:  # reminder / shopping_reminder
-                ok, detail = True, ""
-                items = slots.get("items") or []
-                announcement = ("يا أحمد، بفكّرك تشتري "
-                                + " و".join(map(str, items)) + "."
-                                if items else
-                                "يا أحمد، ده التذكير اللي طلبته.")
-            self.scheduler.complete(job["id"], ok, detail)
+        first_error: Exception | None = None
+        claimed = self.scheduler.claim_due(now or self._now())
+        for job in claimed:
+            intent = job["intent"]
+            try:
+                if job.get("slots_error"):
+                    raise ValueError(job["slots_error"])
+                slots = dict(job["slots"])
+                if intent in ("ac_on", "ac_off"):
+                    slots.pop("delay_minutes", None)
+                    result = self._single(intent, slots)
+                    ok = result.ok
+                    announcement = (make_reply(intent, slots) if ok
+                                    else self._failure_text(result))
+                    detail = result.detail
+                elif intent == "set_timer":
+                    ok, detail = True, ""
+                    announcement = "يا أحمد، المؤقت خلص."
+                else:  # reminder / shopping_reminder
+                    ok, detail = True, ""
+                    items = slots.get("items") or []
+                    announcement = ("يا أحمد، بفكّرك تشتري "
+                                    + " و".join(map(str, items)) + "."
+                                    if items else
+                                    "يا أحمد، ده التذكير اللي طلبته.")
+                if announce is not None and announcement:
+                    announce(announcement,
+                             dedupe_key=f"job:{job['id']}")
+            except Exception as e:
+                if first_error is None:
+                    first_error = e
+                try:
+                    self.scheduler.release_firing(job["id"])
+                except BaseException:
+                    pass  # تبقى firing؛ recover_firing عند الإقلاع
+                continue
+            try:
+                self.scheduler.complete(job["id"], ok, detail)
+            except Exception as e:
+                if first_error is None:
+                    first_error = e
+                continue  # تبقى firing عمدًا؛ انظر docstring
             fired.append({"job_id": job["id"], "intent": intent,
                           "ok": ok, "announcement": announcement})
+        if first_error is not None:
+            raise first_error
         return fired
 
     # -- التنفيذ ---------------------------------------------------------
@@ -326,3 +369,17 @@ class Executor:
         """نفّذ ثم رد: المدخل الوحيد الذي يجب أن يستخدمه الـorchestrator."""
         result = self.execute(route_result)
         return result, self.reply(route_result, result)
+
+
+def make_reply_for(executor: Executor) -> Callable[[str], str]:
+    """ابنِ reply_for(transcript) للـPiOrchestrator بحيث يمر كل أمر على
+    التنفيذ قبل الرد. قبل هذا الربط كان الـorchestrator والمحاكاة
+    يستخدمان reply_for_route مباشرة، فتقول القوالب «شغّلت» من غير أي
+    تنفيذ رغم وجود طبقة التنفيذ -- صدق الرد كان في الوحدة لا في
+    المسار الكامل. هذا هو المسار الوحيد المعتمد الآن."""
+    from intent_router import route
+
+    def reply_for(transcript: str) -> str:
+        return executor.handle(route(transcript))[1]
+
+    return reply_for

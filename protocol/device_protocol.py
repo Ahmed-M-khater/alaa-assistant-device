@@ -270,6 +270,27 @@ class DeviceSession:
                  "sample_rate": DOWNLINK_SAMPLE_RATE},
                 self._set_state(State.SPEAKING, now_ms)]
 
+    def start_announcement(self, session_id: int, now_ms: int) -> list[dict]:
+        """Pi-initiated speech with no wake first: a due reminder/timer or
+        a scheduled command's confirmation. Only from IDLE -- never over a
+        live session, and never while hardware-muted (mute already cancels
+        speech in _mute, so speaking into it would contradict that). The
+        caller queues the announcement and retries when the device is idle;
+        the job itself stays pending in the scheduler until claimed.
+        session_id is Pi-allocated and must not collide with device wake
+        session ids (the orchestrator allocates from a high range)."""
+        if not isinstance(session_id, int) or session_id <= 0:
+            raise ProtocolError("announcement needs positive session_id")
+        if self.state is not State.IDLE:
+            raise ProtocolError(
+                f"start_announcement from {self.state.value}")
+        self.session_id = session_id
+        self._last_audio_seq = -1
+        return [{"type": "tts_start", "session_id": session_id,
+                 "sample_rate": DOWNLINK_SAMPLE_RATE,
+                 "announcement": True},
+                self._set_state(State.SPEAKING, now_ms)]
+
     def finish_without_reply(self, now_ms: int, reason: str) -> list[dict]:
         """Pi ends a processing session with nothing to say (e.g. empty
         transcript). Distinct from an error: back to idle, session closed."""

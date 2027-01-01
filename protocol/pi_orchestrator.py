@@ -17,6 +17,26 @@ this layer does not prejudge it. Stdlib only; ASR/TTS/router are injected
 callables so the Pi wiring (faster-whisper, intent_router+reply, tiny-voca)
 and the tests (fakes) share the same code path.
 
+Announcements (due reminders/timers, scheduled-command confirmations)
+are Pi-initiated speech: poll_due() fires the executor's persistent
+scheduler and queues each announcement; one is spoken per announcement
+session, only while the device is IDLE -- never over a live session and
+never while hardware-muted. Queued announcements flush on the next
+transition back to IDLE (tts_done, unmute, cancel, timeout). Device
+commands themselves execute at fire time even if their confirmation
+must wait to be spoken. With announcement_db_path set, the queue is
+persisted in SQLite (WAL, synchronous=FULL, like the scheduler): a
+queued announcement survives a Pi restart, and one interrupted
+mid-speech by a crash is replayed on the next boot (at-least-once;
+a reminder heard twice beats one lost). Announcements queued with a
+dedupe_key (one per scheduler job) are stored once: a job refired
+after a crash between persisting its announcement and marking the
+job done re-queues under the same key and is ignored, so that crash
+window no longer speaks the reminder twice. It is deleted only on the
+device's tts_done for its session, or when Ahmed himself mutes /
+cancels / barges in over it. Without a path the queue is in-memory
+(tests, simulation).
+
 Reference-implementation caveat: processing runs synchronously inside
 on_control(). On the Pi this must move to a worker thread/queue so mute and
 barge-in control frames are never stuck behind Whisper; the session checks
@@ -24,6 +44,7 @@ after the pipeline returns are written for that future, not just for today.
 """
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -48,12 +69,19 @@ class Turn:
     transcript: str | None = None
     reply_text: str | None = None
     dropped_audio_reason: str | None = None
+    announcements: list[str] = field(default_factory=list)  # spoken now
+    # A due-job failure from poll_due, carried here instead of raised:
+    # raising would discard this turn's control/audio -- including an
+    # announcement already marked speaking -- so the caller logs this
+    # after delivering the turn. Never sent to the device.
+    error: Exception | None = None
 
 
 class PiOrchestrator:
     def __init__(self, transcribe: Transcribe, reply_for: ReplyFor,
                  synthesize: Synthesize,
-                 session: DeviceSession | None = None):
+                 session: DeviceSession | None = None,
+                 announcement_db_path: str | None = None):
         self.session = session or DeviceSession()
         self._transcribe = transcribe
         self._reply_for = reply_for
@@ -61,6 +89,49 @@ class PiOrchestrator:
         self._uplink = bytearray()
         self._uplink_session: int | None = None
         self._downlink_seq = 0
+        # (row_id, text, dedupe_key); row_id None when in-memory.
+        self._pending_announcements: list[
+            tuple[int | None, str, str | None]] = []
+        # (session_id, row_id, dedupe_key) being spoken now.
+        self._speaking_announcement: tuple[
+            int, int | None, str | None] | None = None
+        self._announcement_keys: set[str] = set()  # pending + speaking
+        # Pi-allocated announcement session ids, far above device wake ids.
+        self._next_announcement_session = 2_000_000_000
+        self._ann_db = None
+        if announcement_db_path:
+            self._ann_db = sqlite3.connect(
+                announcement_db_path, check_same_thread=False)
+            with self._ann_db:
+                self._ann_db.execute("PRAGMA journal_mode=WAL")
+                self._ann_db.execute("PRAGMA synchronous=FULL")
+                self._ann_db.execute(
+                    "CREATE TABLE IF NOT EXISTS announcements ("
+                    " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    " text TEXT NOT NULL,"
+                    " status TEXT NOT NULL DEFAULT 'pending',"
+                    " dedupe_key TEXT)")
+                cols = {r[1] for r in self._ann_db.execute(
+                    "PRAGMA table_info(announcements)")}
+                if "dedupe_key" not in cols:  # pre-dedupe database
+                    self._ann_db.execute(
+                        "ALTER TABLE announcements"
+                        " ADD COLUMN dedupe_key TEXT")
+                self._ann_db.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS"
+                    " announcements_dedupe"
+                    " ON announcements(dedupe_key)")
+                # Crash mid-speech: replay, don't lose (at-least-once).
+                self._ann_db.execute(
+                    "UPDATE announcements SET status='pending'"
+                    " WHERE status='speaking'")
+            self._pending_announcements = [
+                (int(r[0]), r[1], r[2]) for r in self._ann_db.execute(
+                    "SELECT id, text, dedupe_key FROM announcements"
+                    " WHERE status='pending' ORDER BY id")]
+            self._announcement_keys = {
+                k for _, _, k in self._pending_announcements if k}
+        self._announcement_blocked = False  # TTS failed; retry on poll
         # Last pipeline exception, kept Pi-side for logs; never sent out.
         self.last_error: Exception | None = None
 
@@ -99,6 +170,8 @@ class PiOrchestrator:
         if mtype == "end_of_speech" and \
                 self.session.state is State.PROCESSING:
             self._process(turn, now_ms)
+        self._settle_announcement(msg, out)
+        self._flush_announcement(turn, now_ms)
         return turn
 
     # -- the pipeline -------------------------------------------------------
@@ -164,13 +237,139 @@ class PiOrchestrator:
         self._uplink = bytearray()
         self._uplink_session = None
 
+    # -- announcements: Pi-initiated speech ----------------------------------
+    def _queue_announcement(self, text: str,
+                            dedupe_key: str | None = None) -> None:
+        if dedupe_key and dedupe_key in self._announcement_keys:
+            return  # already queued/speaking; refire after a crash
+        row_id = None
+        if self._ann_db is not None:
+            with self._ann_db:
+                cur = self._ann_db.execute(
+                    "INSERT OR IGNORE INTO announcements"
+                    " (text, dedupe_key) VALUES (?, ?)",
+                    (text, dedupe_key))
+            if cur.rowcount == 0:
+                return  # same key already persisted (e.g. pre-restart)
+            row_id = int(cur.lastrowid)
+        if dedupe_key:
+            self._announcement_keys.add(dedupe_key)
+        self._pending_announcements.append((row_id, text, dedupe_key))
+
+    def _settle_announcement(self, msg: dict, out: list[dict]) -> None:
+        """Delete the speaking announcement once it is done -- or once
+        Ahmed stops it himself (mute/cancel/barge-in): his action means
+        heard-or-rejected, so no replay. A crash settles nothing, and
+        the row replays on next boot."""
+        if self._speaking_announcement is None:
+            return
+        session_id, row_id, dedupe_key = self._speaking_announcement
+        done = msg.get("type") == "tts_done" and \
+            msg.get("session_id") == session_id and \
+            not any(m.get("type") == "error" for m in out)
+        stopped = any(m.get("type") in ("cancel_tts", "cancel_session")
+                      for m in out) or msg.get("type") in (
+                          "mute", "hello", "device_error")
+        if done or stopped:
+            if self._ann_db is not None and row_id is not None:
+                with self._ann_db:
+                    self._ann_db.execute(
+                        "DELETE FROM announcements WHERE id=?", (row_id,))
+            if dedupe_key:
+                self._announcement_keys.discard(dedupe_key)
+            self._speaking_announcement = None
+
+    def announce(self, text: str, now_ms: int,
+                 dedupe_key: str | None = None) -> Turn:
+        """Queue an announcement; speak it now if the device is idle."""
+        self._queue_announcement(text, dedupe_key)
+        self._announcement_blocked = False
+        turn = Turn()
+        self._flush_announcement(turn, now_ms)
+        return turn
+
+    def poll_due(self, executor, now_ms: int, now=None) -> Turn:
+        """Fire due scheduler jobs via the executor and announce results.
+
+        Call periodically from the Pi service loop (e.g. every second).
+        Jobs execute at fire time regardless of device state; their
+        announcements queue until the device is idle and unmuted, so a
+        reminder due during a conversation or mute is spoken late,
+        not lost and not talked over the user. `executor` is duck-typed
+        so this module stays transport- and voice-test-agnostic. The
+        announcement queue is handed to fire_due as a callback so each
+        announcement is persisted *before* its job is marked done: a
+        crash in between replays the job, whose announcement is
+        re-queued under the same dedupe key and ignored, instead of
+        losing the announcement forever or speaking it twice.
+
+        A poison job makes fire_due raise after the rest of the batch
+        fired and queued its announcements. That error must not escape
+        here: raised, it would skip the flush below, and on the next
+        poll tick() would flush into a turn that the same recurring
+        error then discards -- announcement marked speaking, audio
+        never delivered, session stuck SPEAKING. So the error rides
+        back on Turn.error for the caller to log, and the healthy
+        announcement is spoken in this same turn."""
+        turn = Turn()
+        self._announcement_blocked = False
+        try:
+            executor.fire_due(now, announce=self._queue_announcement)
+        except Exception as e:
+            turn.error = e
+            self.last_error = e
+        self._flush_announcement(turn, now_ms)
+        return turn
+
+    def _flush_announcement(self, turn: Turn, now_ms: int) -> None:
+        if (self._announcement_blocked
+                or not self._pending_announcements
+                or self.session.state is not State.IDLE
+                or turn.audio):
+            return
+        row_id, text, dedupe_key = self._pending_announcements[0]
+        try:
+            pcm = self._synthesize(text)
+            if len(pcm) % 2:
+                raise ValueError("TTS returned odd-length PCM16")
+        except Exception as e:  # keep queued; retry on next poll/announce
+            self.last_error = e
+            self._announcement_blocked = True
+            return
+        # Persisted rows give monotonic session ids across restarts.
+        session_id = (2_000_000_000 + row_id if row_id is not None
+                      else self._next_announcement_session)
+        self._next_announcement_session = max(
+            self._next_announcement_session, session_id + 1)
+        if self._ann_db is not None and row_id is not None:
+            with self._ann_db:
+                self._ann_db.execute(
+                    "UPDATE announcements SET status='speaking'"
+                    " WHERE id=?", (row_id,))
+        turn.control += self.session.start_announcement(session_id, now_ms)
+        turn.audio = self._chunk_downlink(pcm, session_id, now_ms)
+        turn.announcements.append(text)
+        self._pending_announcements.pop(0)
+        self._speaking_announcement = (session_id, row_id, dedupe_key)
+
+    @property
+    def pending_announcements(self) -> int:
+        return len(self._pending_announcements)
+
+    def close(self) -> None:
+        if self._ann_db is not None:
+            self._ann_db.close()
+            self._ann_db = None
+
     # -- housekeeping ---------------------------------------------------------
     def tick(self, now_ms: int) -> Turn:
         """Periodic timeouts; a timed-out session loses its buffer too."""
         out = self.session.check_timeouts(now_ms)
         if out:
             self._clear_uplink()
-        return Turn(control=out)
+        turn = Turn(control=out)
+        self._flush_announcement(turn, now_ms)
+        return turn
 
     @property
     def buffered_uplink_bytes(self) -> int:
