@@ -125,6 +125,22 @@ class TestHappyPathAndBargeIn(unittest.TestCase):
         self.assertEqual(out[0]["type"], "cancel_tts")
         self.assertEqual(s.state, State.IDLE)
 
+    def test_button_without_session_id_cancels_speaking_session(self):
+        # Regression: stop button may omit session_id; cancel_tts must
+        # carry the speaking session (100), never None. A stale id in
+        # the button message must not override it either.
+        for button in ({"type": "button", "seq": 3},
+                       {"type": "button", "seq": 3, "session_id": 999}):
+            s = connected()
+            wake(s, session=100)
+            s.handle({"type": "end_of_speech", "seq": 2,
+                      "session_id": 100}, now_ms=500)
+            s.start_speaking(now_ms=900)
+            out = s.handle(button, now_ms=1000)
+            self.assertEqual(out[0],
+                             {"type": "cancel_tts", "session_id": 100})
+            self.assertEqual(s.state, State.IDLE)
+
     def test_cancel_intent_from_processing(self):
         s = connected()
         wake(s, session=100)

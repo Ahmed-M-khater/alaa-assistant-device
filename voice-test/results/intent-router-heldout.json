@@ -1,7 +1,7 @@
 {
-  "intent_correct": 24,
-  "full_correct": 24,
-  "total": 24,
+  "intent_correct": 26,
+  "full_correct": 26,
+  "total": 26,
   "rows": [
     {
       "phrase": "ولعي نور المطبخ",
@@ -339,6 +339,40 @@
       "slots": {},
       "confidence": "high",
       "normalized": "النهارده ايه في الاخبار",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "اطفي النور وشغل التكييف",
+      "expected_intent": "compound_light_and_ac",
+      "expected_slots": {
+        "light_action": "off",
+        "ac_action": "on"
+      },
+      "intent": "compound_light_and_ac",
+      "slots": {
+        "device": "النور",
+        "light_action": "off",
+        "ac_action": "on"
+      },
+      "confidence": "high",
+      "normalized": "اطفي النور وشغل التكييف",
+      "intent_correct": true,
+      "slots_correct": true
+    },
+    {
+      "phrase": "خفف النور خمسة وسبعين",
+      "expected_intent": "dim_light",
+      "expected_slots": {
+        "brightness_pct": 75
+      },
+      "intent": "dim_light",
+      "slots": {
+        "device": "النور",
+        "brightness_pct": 75
+      },
+      "confidence": "high",
+      "normalized": "خفف النور خمسه وسبعين",
       "intent_correct": true,
       "slots_correct": true
     }

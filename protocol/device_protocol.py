@@ -211,8 +211,11 @@ class DeviceSession:
     def _button(self, msg: dict, now_ms: int) -> list[dict]:
         # Physical button = push-to-talk wake, or stop while speaking.
         if self.state is State.SPEAKING:
+            # The stop button may carry no session_id (or a stale one);
+            # cancel the session the Pi knows is speaking, never None.
+            old = self.session_id
             self._close_session()
-            return [{"type": "cancel_tts", "session_id": msg.get("session_id")},
+            return [{"type": "cancel_tts", "session_id": old},
                     self._set_state(State.IDLE, now_ms)]
         return self._wake(msg, now_ms)
 

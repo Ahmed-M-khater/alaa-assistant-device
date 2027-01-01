@@ -208,6 +208,15 @@ class TestExecutorWithScheduler(unittest.TestCase):
         self.assertIn("corrupt slots", pending[0]["slots_error"])
         self.assertEqual(self.sched.recover_firing(), 0)
 
+    def test_unknown_persisted_intent_is_not_reminder_success(self):
+        bad = self.sched.schedule("corrupt_intent_xyz", {}, T0)
+        saved = []
+        with self.assertRaises(ValueError):
+            self.ex.fire_due(
+                T0, announce=lambda text, dedupe_key=None: saved.append(text))
+        self.assertEqual(saved, [])  # لا إعلان تذكير وهمي
+        self.assertEqual([j["id"] for j in self.sched.pending()], [bad])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

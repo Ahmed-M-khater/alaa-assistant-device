@@ -58,7 +58,16 @@ class PiServiceTest(unittest.TestCase):
                                     b"\x00\x01" * (UPLINK_FRAME_BYTES // 2)))
             turn = svc.on_control(
                 {"type": "end_of_speech", "seq": 2, "session_id": 100}, 900)
+            # المعالجة غير متزامنة افتراضيًا: الرد يصل عبر poll
+            self.assertIsNone(turn.reply_text)
+            import time
+            for _ in range(100):
+                turn = svc.poll(950, now=NOW)
+                if turn.reply_text:
+                    break
+                time.sleep(0.01)
             self.assertIn("هطفي", turn.reply_text)
+            self.assertIn("asr", turn.timings_ms)
             self.assertTrue(svc.executor.backend.ac_on)  # لم يُنفذ بعد
         # إعادة تشغيل: نفس مجلد الحالة، backend جديد -- المهمة ما زالت هناك
         with build(self.state) as svc:

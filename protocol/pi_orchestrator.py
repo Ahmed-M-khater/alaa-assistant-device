@@ -37,14 +37,23 @@ device's tts_done for its session, or when Ahmed himself mutes /
 cancels / barges in over it. Without a path the queue is in-memory
 (tests, simulation).
 
-Reference-implementation caveat: processing runs synchronously inside
-on_control(). On the Pi this must move to a worker thread/queue so mute and
-barge-in control frames are never stuck behind Whisper; the session checks
-after the pipeline returns are written for that future, not just for today.
+Processing is synchronous by default (tests/simulation). With
+async_processing=True (the PiService default) ASR/reply/TTS run on one
+worker thread: on_control() returns at end_of_speech, mute/cancel/barge-in
+stay receivable, a cancelled session is checked between pipeline stages
+(so a mute landing during ASR prevents execution), and the finished turn
+is collected by tick()/poll_pipeline() on the caller's thread -- all
+session mutation stays single-threaded. A stage already running (e.g.
+reply_for executing a command) cannot be undone; its speech is discarded.
+Announcement TTS in _flush_announcement is still synchronous.
 """
 from __future__ import annotations
 
+import queue
 import sqlite3
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -75,13 +84,17 @@ class Turn:
     # announcement already marked speaking -- so the caller logs this
     # after delivering the turn. Never sent to the device.
     error: Exception | None = None
+    # Stage timings in ms (asr / reply / tts / total, or
+    # announcement_tts); Pi-side profiling only, never sent to device.
+    timings_ms: dict[str, float] = field(default_factory=dict)
 
 
 class PiOrchestrator:
     def __init__(self, transcribe: Transcribe, reply_for: ReplyFor,
                  synthesize: Synthesize,
                  session: DeviceSession | None = None,
-                 announcement_db_path: str | None = None):
+                 announcement_db_path: str | None = None,
+                 async_processing: bool = False):
         self.session = session or DeviceSession()
         self._transcribe = transcribe
         self._reply_for = reply_for
@@ -92,9 +105,10 @@ class PiOrchestrator:
         # (row_id, text, dedupe_key); row_id None when in-memory.
         self._pending_announcements: list[
             tuple[int | None, str, str | None]] = []
-        # (session_id, row_id, dedupe_key) being spoken now.
+        # (session_id, row_id, dedupe_key, text) being spoken now; text
+        # is kept so a disconnect mid-speech can requeue it in-memory too.
         self._speaking_announcement: tuple[
-            int, int | None, str | None] | None = None
+            int, int | None, str | None, str] | None = None
         self._announcement_keys: set[str] = set()  # pending + speaking
         # Pi-allocated announcement session ids, far above device wake ids.
         self._next_announcement_session = 2_000_000_000
@@ -134,6 +148,15 @@ class PiOrchestrator:
         self._announcement_blocked = False  # TTS failed; retry on poll
         # Last pipeline exception, kept Pi-side for logs; never sent out.
         self.last_error: Exception | None = None
+        # Async pipeline: one worker serializes ASR/reply/TTS; results
+        # are applied on the caller's thread via tick()/poll_pipeline().
+        self._async = async_processing
+        self._worker = (ThreadPoolExecutor(max_workers=1,
+                                           thread_name_prefix="alaa-pipe")
+                        if async_processing else None)
+        self._pipeline_results: queue.Queue = queue.Queue()
+        self._cancelled_sessions: set[int] = set()
+        self._cancel_lock = threading.Lock()
 
     # -- inbound audio ----------------------------------------------------
     def on_audio(self, frame: AudioFrame) -> Turn:
@@ -152,9 +175,18 @@ class PiOrchestrator:
 
     # -- inbound control ----------------------------------------------------
     def on_control(self, msg: dict, now_ms: int) -> Turn:
+        # Remember the processing session before handling: a mute/cancel/
+        # barge-in/hello landing now must cancel its async pipeline job
+        # between stages, not just discard its speech at the end.
+        processing_id = (self.session.session_id
+                         if self.session.state is State.PROCESSING else None)
         out = self.session.handle(msg, now_ms)
         turn = Turn(control=list(out))
         mtype = msg.get("type")
+        if self._async and processing_id is not None and not self._still_processing(
+                processing_id):
+            with self._cancel_lock:
+                self._cancelled_sessions.add(processing_id)
 
         # Any transition that kills or replaces the session must also kill
         # its buffered audio, or a later end_of_speech could transcribe
@@ -175,43 +207,105 @@ class PiOrchestrator:
         return turn
 
     # -- the pipeline -------------------------------------------------------
-    def _process(self, turn: Turn, now_ms: int) -> None:
-        session_id = self.session.session_id
-        pcm = bytes(self._uplink)
-        self._clear_uplink()
+    def _is_cancelled(self, session_id: int | None) -> bool:
+        with self._cancel_lock:
+            return session_id in self._cancelled_sessions
 
-        if not pcm:
-            turn.control += self.session.finish_without_reply(
-                now_ms, "no_audio")
-            return
+    def _run_pipeline(self, session_id: int | None,
+                      pcm: bytes) -> dict:
+        """Worker-thread body: pure stages + timings, no session access.
+        Cancellation is checked between stages; a stage already running
+        cannot be undone, but later stages (incl. execution in reply_for)
+        are skipped once cancelled."""
+        result: dict = {"session_id": session_id, "transcript": None,
+                        "reply_text": None, "pcm": None, "error": None,
+                        "empty": False, "timings_ms": {}}
+        t0 = time.perf_counter()
         try:
+            t = time.perf_counter()
             transcript = self._transcribe(pcm, UPLINK_SAMPLE_RATE).strip()
-            turn.transcript = transcript
+            result["timings_ms"]["asr"] = (time.perf_counter() - t) * 1000
+            result["transcript"] = transcript
             if not transcript:
-                turn.control += self.session.finish_without_reply(
-                    now_ms, "empty_transcript")
-                return
+                result["empty"] = True
+                return result
+            if self._is_cancelled(session_id):
+                return result
+            t = time.perf_counter()
             reply = self._reply_for(transcript)
-            turn.reply_text = reply
-            downlink_pcm = self._synthesize(reply)
-            if len(downlink_pcm) % 2:
+            result["timings_ms"]["reply"] = (time.perf_counter() - t) * 1000
+            result["reply_text"] = reply
+            if self._is_cancelled(session_id):
+                return result
+            t = time.perf_counter()
+            downlink = self._synthesize(reply)
+            result["timings_ms"]["tts"] = (time.perf_counter() - t) * 1000
+            if len(downlink) % 2:
                 raise ValueError("TTS returned odd-length PCM16")
+            result["pcm"] = downlink
         except Exception as e:  # ASR/TTS crash must not wedge the session
-            self.last_error = e
+            result["error"] = e
+        finally:
+            result["timings_ms"]["total"] = (time.perf_counter() - t0) * 1000
+        return result
+
+    def _apply_pipeline_result(self, turn: Turn, result: dict,
+                               now_ms: int) -> None:
+        """Caller-thread only: session transitions for a finished job."""
+        session_id = result["session_id"]
+        turn.timings_ms.update(result["timings_ms"])
+        turn.transcript = result["transcript"]
+        if result["error"] is not None:
+            self.last_error = result["error"]
             if self._still_processing(session_id):
                 turn.control += self.session.fail_processing(
                     now_ms, "pipeline_error")
             return
-
-        # Mute/barge-in may have landed while the pipeline ran (worker
-        # thread on the Pi). A reply for a dead session is discarded whole:
-        # speaking it would talk over the user's cancel.
         if not self._still_processing(session_id):
-            turn.reply_text = None
+            # Mute/barge-in landed while the pipeline ran: discard whole.
             return
-
+        if result["empty"]:
+            turn.control += self.session.finish_without_reply(
+                now_ms, "empty_transcript")
+            return
+        if result["pcm"] is None:  # cancelled between stages
+            return
+        turn.reply_text = result["reply_text"]
         turn.control += self.session.start_speaking(now_ms)
-        turn.audio = self._chunk_downlink(downlink_pcm, session_id, now_ms)
+        turn.audio = self._chunk_downlink(result["pcm"], session_id, now_ms)
+
+    def _process(self, turn: Turn, now_ms: int) -> None:
+        session_id = self.session.session_id
+        pcm = bytes(self._uplink)
+        self._clear_uplink()
+        if not pcm:
+            turn.control += self.session.finish_without_reply(
+                now_ms, "no_audio")
+            return
+        if self._async and self._worker is not None:
+            def job():
+                self._pipeline_results.put(
+                    self._run_pipeline(session_id, pcm))
+            self._worker.submit(job)
+            return
+        self._apply_pipeline_result(
+            turn, self._run_pipeline(session_id, pcm), now_ms)
+
+    def poll_pipeline(self, now_ms: int) -> Turn:
+        """Collect finished async pipeline jobs (non-blocking). Call from
+        the service loop; tick() already does. Empty Turn if none done."""
+        turn = Turn()
+        while True:
+            try:
+                result = self._pipeline_results.get_nowait()
+            except queue.Empty:
+                break
+            self._apply_pipeline_result(turn, result, now_ms)
+            with self._cancel_lock:
+                self._cancelled_sessions.discard(result["session_id"])
+        if not turn.audio:
+            self._flush_announcement(turn, now_ms)
+        return turn
 
     def _still_processing(self, session_id: int | None) -> bool:
         return self.session.state is State.PROCESSING and \
@@ -256,20 +350,37 @@ class PiOrchestrator:
             self._announcement_keys.add(dedupe_key)
         self._pending_announcements.append((row_id, text, dedupe_key))
 
-    def _settle_announcement(self, msg: dict, out: list[dict]) -> None:
-        """Delete the speaking announcement once it is done -- or once
-        Ahmed stops it himself (mute/cancel/barge-in): his action means
-        heard-or-rejected, so no replay. A crash settles nothing, and
-        the row replays on next boot."""
+    def _requeue_speaking_announcement(self) -> None:
+        """Disconnect/reconnect mid-announcement: it was not confirmed
+        heard, so put it back at the head of the queue (at-least-once)
+        instead of deleting it. Persisted rows flip back to pending."""
         if self._speaking_announcement is None:
             return
-        session_id, row_id, dedupe_key = self._speaking_announcement
+        _sid, row_id, dedupe_key, text = self._speaking_announcement
+        if self._ann_db is not None and row_id is not None:
+            with self._ann_db:
+                self._ann_db.execute(
+                    "UPDATE announcements SET status='pending' WHERE id=?",
+                    (row_id,))
+        self._pending_announcements.insert(0, (row_id, text, dedupe_key))
+        self._speaking_announcement = None
+
+    def _settle_announcement(self, msg: dict, out: list[dict]) -> None:
+        """Delete the speaking announcement once it is done -- or once
+        Ahmed stops it himself (mute/cancel/barge-in/button): his action
+        means heard-or-rejected, so no replay. A hello/device_error is a
+        reconnect, not a user stop: requeue for replay instead."""
+        if self._speaking_announcement is None:
+            return
+        if msg.get("type") in ("hello", "device_error"):
+            self._requeue_speaking_announcement()
+            return
+        session_id, row_id, dedupe_key, _text = self._speaking_announcement
         done = msg.get("type") == "tts_done" and \
             msg.get("session_id") == session_id and \
             not any(m.get("type") == "error" for m in out)
         stopped = any(m.get("type") in ("cancel_tts", "cancel_session")
-                      for m in out) or msg.get("type") in (
-                          "mute", "hello", "device_error")
+                      for m in out) or msg.get("type") in ("mute", "button")
         if done or stopped:
             if self._ann_db is not None and row_id is not None:
                 with self._ann_db:
@@ -328,8 +439,11 @@ class PiOrchestrator:
                 or turn.audio):
             return
         row_id, text, dedupe_key = self._pending_announcements[0]
+        t = time.perf_counter()
         try:
             pcm = self._synthesize(text)
+            turn.timings_ms["announcement_tts"] = (
+                time.perf_counter() - t) * 1000
             if len(pcm) % 2:
                 raise ValueError("TTS returned odd-length PCM16")
         except Exception as e:  # keep queued; retry on next poll/announce
@@ -350,25 +464,46 @@ class PiOrchestrator:
         turn.audio = self._chunk_downlink(pcm, session_id, now_ms)
         turn.announcements.append(text)
         self._pending_announcements.pop(0)
-        self._speaking_announcement = (session_id, row_id, dedupe_key)
+        self._speaking_announcement = (session_id, row_id, dedupe_key, text)
 
     @property
     def pending_announcements(self) -> int:
         return len(self._pending_announcements)
 
     def close(self) -> None:
+        if self._worker is not None:
+            self._worker.shutdown(wait=False, cancel_futures=True)
+            self._worker = None
         if self._ann_db is not None:
             self._ann_db.close()
             self._ann_db = None
 
     # -- housekeeping ---------------------------------------------------------
     def tick(self, now_ms: int) -> Turn:
-        """Periodic timeouts; a timed-out session loses its buffer too."""
+        """Periodic step: timeouts, finished async pipeline, announcements.
+        A heartbeat timeout disconnecting mid-announcement requeues it for
+        replay after reconnect instead of losing it."""
+        processing_id = (self.session.session_id
+                         if self.session.state is State.PROCESSING else None)
         out = self.session.check_timeouts(now_ms)
         if out:
             self._clear_uplink()
+        if self._async and processing_id is not None and \
+                not self._still_processing(processing_id):
+            with self._cancel_lock:
+                self._cancelled_sessions.add(processing_id)
+        if self.session.state is State.OFFLINE:
+            self._requeue_speaking_announcement()
         turn = Turn(control=out)
-        self._flush_announcement(turn, now_ms)
+        done = self.poll_pipeline(now_ms)
+        turn.control += done.control
+        turn.audio += done.audio
+        turn.transcript = done.transcript
+        turn.reply_text = done.reply_text
+        turn.announcements += done.announcements
+        turn.timings_ms.update(done.timings_ms)
+        if not turn.audio:
+            self._flush_announcement(turn, now_ms)
         return turn
 
     @property

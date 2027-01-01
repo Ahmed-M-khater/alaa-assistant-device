@@ -63,6 +63,16 @@ class TestExecutor(unittest.TestCase):
             self.assertEqual(result.status, "ok")
             self.assertIn("معلش", reply)  # اعتذار صريح، لا اختلاق
 
+    def test_backend_false_is_failure_not_success(self):
+        class FalseHome(SimulatedHome):
+            def set_light(self, room, on):
+                return False
+        ex = Executor(FalseHome())
+        result, reply = ex.handle(route("شغل النور"))
+        self.assertEqual(result.status, "failed")
+        self.assertNotIn("شغّلت", reply)
+        self.assertIn("ما ردش", reply)
+
     def test_negated_executes_nothing(self):
         result, _ = self.ex.handle(route("ما تشغليش النور"))
         self.assertEqual(result.intent, "negated")

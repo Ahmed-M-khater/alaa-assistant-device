@@ -73,8 +73,11 @@ class PiService:
         return Turn(
             control=tick.control + due.control,
             audio=tick.audio + due.audio,
+            transcript=tick.transcript,
+            reply_text=tick.reply_text,
             announcements=tick.announcements + due.announcements,
-            error=due.error)
+            error=due.error,
+            timings_ms={**tick.timings_ms, **due.timings_ms})
 
     def close(self) -> None:
         self.orchestrator.close()
@@ -95,11 +98,15 @@ def build_service(
         synthesize: Callable[[str], bytes],
         backend=None,
         now_fn: Callable[[], datetime.datetime] | None = None,
+        async_processing: bool = True,
 ) -> PiService:
     """ابنِ الخدمة كاملة بحالة دائمة تحت ``state_dir``.
 
     لا يوجد مسار «في الذاكرة» هنا: الجدولة وطابور الإعلانات دائمًا
     على القرص، فإعادة تشغيل الـPi لا تضيّع مهمة ولا إعلانًا منتظرًا.
+    المعالجة غير متزامنة افتراضيًا (خيط عامل واحد): رد end_of_speech
+    يصل في poll() التالية بعد انتهاء ASR/الرد/TTS، ورسائل الكتم
+    والمقاطعة تبقى قابلة للاستقبال أثناءها.
     """
     state = Path(state_dir)
     state.mkdir(parents=True, exist_ok=True)
@@ -113,7 +120,8 @@ def build_service(
         transcribe=transcribe,
         reply_for=make_reply_for(executor),
         synthesize=synthesize,
-        announcement_db_path=str(state / "announcements.db"))
+        announcement_db_path=str(state / "announcements.db"),
+        async_processing=async_processing)
     return PiService(orchestrator=orchestrator, executor=executor,
                      state_dir=state,
                      backend_is_simulated=backend is None,

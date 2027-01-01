@@ -231,13 +231,17 @@ class Executor:
                 elif intent == "set_timer":
                     ok, detail = True, ""
                     announcement = "يا أحمد، المؤقت خلص."
-                else:  # reminder / shopping_reminder
+                elif intent in ("reminder", "shopping_reminder"):
                     ok, detail = True, ""
                     items = slots.get("items") or []
                     announcement = ("يا أحمد، بفكّرك تشتري "
                                     + " و".join(map(str, items)) + "."
                                     if items else
                                     "يا أحمد، ده التذكير اللي طلبته.")
+                else:
+                    # نية محفوظة غير معروفة/تالفة: لا نجاح تذكير وهمي؛
+                    # تُعزل كمهام مسمومة وتعود pending مع رفع الخطأ.
+                    raise ValueError(f"unknown persisted intent {intent!r}")
                 if announce is not None and announcement:
                     announce(announcement,
                              dedupe_key=f"job:{job['id']}")
@@ -302,25 +306,25 @@ class Executor:
                 if isinstance(self.backend, SimulatedHome) and \
                         self.backend.lights.get(room or "default"):
                     return ExecutionResult("already", intent, slots, "light")
-                self.backend.set_light(room, True)
+                ack = self.backend.set_light(room, True)
             elif intent == "light_off":
-                self.backend.set_light(room, False)
+                ack = self.backend.set_light(room, False)
             elif intent == "ac_on":
-                self.backend.set_ac(True)
+                ack = self.backend.set_ac(True)
             elif intent == "ac_off":
-                self.backend.set_ac(False)
+                ack = self.backend.set_ac(False)
             elif intent == "curtains_open":
-                self.backend.set_curtains(room, True)
+                ack = self.backend.set_curtains(room, True)
             elif intent == "curtains_close":
-                self.backend.set_curtains(room, False)
+                ack = self.backend.set_curtains(room, False)
             elif intent == "dim_light":
-                self.backend.dim_light(room, slots.get("brightness_pct"))
+                ack = self.backend.dim_light(room, slots.get("brightness_pct"))
             elif intent == "play_music":
-                self.backend.play_music(room, slots.get("media"))
+                ack = self.backend.play_music(room, slots.get("media"))
             elif intent == "music_off":
-                self.backend.stop_music()
+                ack = self.backend.stop_music()
             elif intent in ("volume_up", "volume_down"):
-                self.backend.adjust_volume(intent == "volume_up")
+                ack = self.backend.adjust_volume(intent == "volume_up")
             elif intent in ("reminder", "shopping_reminder"):
                 detail = self._record(intent, slots, self.reminders)
                 return ExecutionResult("ok", intent, slots, detail)
@@ -332,6 +336,12 @@ class Executor:
                                        f"unknown executable intent {intent}")
         except BackendError as e:
             return ExecutionResult("failed", intent, slots, str(e))
+        if ack is not True:
+            # العقد: True فقط تأكيد. False/None من backend حقيقي رفض
+            # أو عدم تأكيد، ولا يجوز تحويله إلى رد نجاح.
+            return ExecutionResult(
+                "failed", intent, slots,
+                f"backend did not confirm {intent}: {ack!r}")
         return ExecutionResult("ok", intent, slots)
 
     # -- الرد: من النتيجة فقط --------------------------------------------

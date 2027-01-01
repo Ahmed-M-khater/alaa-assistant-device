@@ -93,7 +93,8 @@ NUMBERS = {"نص": 0.5, "واحد": 1, "اتنين": 2, "ثلاثة": 3, "تلا
            "ثمانية": 8, "تمانية": 8, "تسعة": 9, "عشرة": 10, "عشر": 10,
            "حداشر": 11, "اتناشر": 12, "خمستاشر": 15, "عشرين": 20,
            "تلاتين": 30, "اربعين": 40, "أربعين": 40, "خمسين": 50,
-           "ستين": 60, "خمسة وسبعين": 75, "مية": 100}
+           "ستين": 60, "سبعين": 70, "تمانين": 80, "تسعين": 90,
+           "خمسة وسبعين": 75, "مية": 100}
 CITIES = ["الرياض", "جدة", "مكة", "المدينة", "الدمام", "الخبر", "الظهران",
           "القاهرة", "الإسكندرية", "اسكندرية", "دبي", "أبوظبي", "الكويت",
           "الدوحة", "المنامة", "مسقط"]
@@ -116,12 +117,22 @@ _CORRECTION = re.compile(r"\b(?:لا\s+)?(?:استني|استنى|استناني
 
 
 def _number(tokens: list[str]):
-    for tok in tokens:
+    # Multi-word numbers first ("خمسة وسبعين"=75): a token scan would
+    # stop at خمسة=5. Also compose ones + و+tens generally (تلاتة وستين).
+    joined = " ".join(tokens)
+    for word, value in sorted(NUMBERS.items(), key=lambda kv: -len(kv[0])):
+        if " " in word and normalize(word) in joined:
+            return value
+    norm_map = {normalize(w): v for w, v in NUMBERS.items() if " " not in w}
+    for i, tok in enumerate(tokens):
         if tok.isdigit():
             return int(tok)
-        for word, value in NUMBERS.items():
-            if normalize(word) == tok:
-                return value
+        if tok in norm_map:
+            if i + 1 < len(tokens) and tokens[i + 1].startswith("و"):
+                tens = norm_map.get(tokens[i + 1][1:])
+                if tens and tens >= 20 and norm_map[tok] < 10:
+                    return norm_map[tok] + tens
+            return norm_map[tok]
     return None
 
 
@@ -213,13 +224,17 @@ def route(text: str) -> dict:
     # 2) Compound: light + AC in one utterance (both must execute).
     if "النور" in devices and "التكييف" in devices \
             and ("on" in actions or "off" in actions):
-        slots["light_action"] = "on" if "on" in actions else "off"
-        # The verb nearest التكييف decides the AC side.
-        ac_idx = next((i for i, t in enumerate(tokens)
-                       if "تكييف" in t or "تكيف" in t), len(tokens))
-        near = fuzzy_in(tokens[max(0, ac_idx - 2):ac_idx + 1], ACTIONS)
-        slots["ac_action"] = "off" if "off" in near else \
-            "on" if "on" in near else slots["light_action"]
+        # Each device takes the verb nearest it, so opposite verbs
+        # ("اطفي النور وشغل التكييف") do not bleed across devices.
+        def nearest_verb(*needles):
+            idx = next((i for i, t in enumerate(tokens)
+                        if any(n in t for n in needles)), len(tokens))
+            near = fuzzy_in(tokens[max(0, idx - 2):idx + 1], ACTIONS)
+            return "off" if "off" in near else "on" if "on" in near else None
+        slots["light_action"] = nearest_verb("نور", "اضاء") or \
+            ("on" if "on" in actions else "off")
+        slots["ac_action"] = nearest_verb("تكييف", "تكيف") or \
+            slots["light_action"]
         return result("compound_light_and_ac")
     # 3) Compound: curtains + dim (two actions in one utterance).
     if "الستائر" in devices and "dim" in actions:

@@ -259,6 +259,146 @@ class OrchestratorTest(unittest.TestCase):
             self.assertEqual(len(turn.announcements), 1)
             orch2.close(); sched2.close()
 
+    def test_announcement_replays_after_heartbeat_timeout_reconnect(self):
+        # Regression: announcement speaking, heartbeat lost (tick ->
+        # offline), then hello/reconnect used to DELETE it. It must
+        # replay after reconnect (at-least-once), in-memory and durable.
+        import tempfile
+        for db in (None,):
+            orch = PiOrchestrator(
+                transcribe=lambda pcm, sr: "", reply_for=lambda t: "",
+                synthesize=fake_tts, announcement_db_path=db)
+            orch.on_control({"type": "hello", "protocol_version": 1,
+                             "device_id": "esp32s3-main", "muted": False,
+                             "seq": 0}, 0)
+            turn = orch.announce("يا أحمد، المؤقت خلص.", 1000)
+            self.assertEqual(len(turn.announcements), 1)
+            orch.tick(12_000)  # heartbeat timeout -> offline
+            self.assertEqual(orch.session.state, State.OFFLINE)
+            self.assertEqual(orch.pending_announcements, 1)
+            turn = orch.on_control(
+                {"type": "hello", "protocol_version": 1,
+                 "device_id": "esp32s3-main", "muted": False, "seq": 1},
+                13_000)
+            self.assertEqual(turn.announcements, ["يا أحمد، المؤقت خلص."])
+            self.assertTrue(turn.audio)
+            orch.close()
+        with tempfile.TemporaryDirectory() as d:
+            orch = self._persistent_orch(f"{d}/ann.db")
+            orch.on_control({"type": "hello", "protocol_version": 1,
+                             "device_id": "esp32s3-main", "muted": False,
+                             "seq": 0}, 0)
+            orch.announce("يا أحمد، المؤقت خلص.", 1000)
+            orch.tick(12_000)
+            self.assertEqual(orch.pending_announcements, 1)
+            turn = orch.on_control(
+                {"type": "hello", "protocol_version": 1,
+                 "device_id": "esp32s3-main", "muted": False, "seq": 1},
+                13_000)
+            self.assertEqual(len(turn.announcements), 1)
+            sid = [m for m in turn.control
+                   if m["type"] == "tts_start"][0]["session_id"]
+            orch.on_control({"type": "tts_done", "session_id": sid,
+                             "seq": 2}, 15_000)
+            orch.close()
+            orch2 = self._persistent_orch(f"{d}/ann.db")
+            self.assertEqual(orch2.pending_announcements, 0)
+            orch2.close()
+
+    def _async_orch(self, transcribe, reply_for=None):
+        return PiOrchestrator(
+            transcribe=transcribe,
+            reply_for=reply_for or (lambda t: "تمام، شغّلت النور."),
+            synthesize=fake_tts, async_processing=True)
+
+    def _async_hello_wake_speak(self, orch, session_id=100):
+        orch.on_control({"type": "hello", "protocol_version": 1,
+                         "device_id": "esp32s3-main", "muted": False,
+                         "seq": 0}, 0)
+        orch.on_control({"type": "wake", "session_id": session_id,
+                         "seq": 1}, 100)
+        orch.on_audio(AudioFrame(
+            KIND_UPLINK_AUDIO, 0, session_id, 0,
+            b"\x00\x01" * (UPLINK_FRAME_BYTES // 2)))
+
+    def test_async_pipeline_completes_via_tick_with_timings(self):
+        import time
+        orch = self._async_orch(lambda pcm, sr: "شغل النور")
+        self._async_hello_wake_speak(orch)
+        turn = orch.on_control(
+            {"type": "end_of_speech", "session_id": 100, "seq": 2}, 900)
+        self.assertEqual(turn.audio, [])  # not done inline
+        for _ in range(100):
+            turn = orch.tick(950)
+            if turn.audio:
+                break
+            time.sleep(0.01)
+        self.assertTrue(turn.audio)
+        self.assertEqual(turn.transcript, "شغل النور")
+        self.assertEqual(orch.session.state, State.SPEAKING)
+        for stage in ("asr", "reply", "tts", "total"):
+            self.assertIn(stage, turn.timings_ms)
+            self.assertGreaterEqual(turn.timings_ms[stage], 0)
+        orch.close()
+
+    def test_async_mute_during_asr_prevents_execution_and_speech(self):
+        # Mute must be receivable while ASR runs, and landing before
+        # reply_for must prevent execution entirely.
+        import threading
+        import time
+        started, release = threading.Event(), threading.Event()
+        executed = []
+
+        def slow_asr(pcm, sr):
+            started.set()
+            release.wait(5)
+            return "شغل النور"
+
+        orch = self._async_orch(
+            slow_asr,
+            reply_for=lambda t: executed.append(t) or "شغّلت")
+        self._async_hello_wake_speak(orch)
+        t0 = time.perf_counter()
+        orch.on_control({"type": "end_of_speech", "session_id": 100,
+                         "seq": 2}, 900)
+        self.assertLess(time.perf_counter() - t0, 1)  # returned at once
+        self.assertTrue(started.wait(5))
+        turn = orch.on_control({"type": "mute", "seq": 3}, 1000)
+        self.assertEqual(orch.session.state, State.MUTED)
+        release.set()
+        time.sleep(0.2)
+        turn = orch.tick(1100)
+        self.assertEqual(executed, [])       # never executed
+        self.assertEqual(turn.audio, [])     # never spoken
+        self.assertEqual(orch.session.state, State.MUTED)
+        orch.close()
+
+    def test_async_barge_in_during_asr_discards_old_reply(self):
+        import threading
+        import time
+        started, release = threading.Event(), threading.Event()
+
+        def slow_asr(pcm, sr):
+            started.set()
+            release.wait(5)
+            return "شغل النور"
+
+        orch = self._async_orch(slow_asr)
+        self._async_hello_wake_speak(orch)
+        orch.on_control({"type": "end_of_speech", "session_id": 100,
+                         "seq": 2}, 900)
+        self.assertTrue(started.wait(5))
+        orch.on_control({"type": "wake", "session_id": 101, "seq": 3},
+                        1000)
+        self.assertEqual(orch.session.state, State.LISTENING)
+        release.set()
+        time.sleep(0.2)
+        turn = orch.tick(1100)
+        self.assertEqual(turn.audio, [])
+        self.assertEqual(orch.session.state, State.LISTENING)
+        self.assertEqual(orch.session.session_id, 101)
+        orch.close()
+
     def test_poll_due_executes_scheduled_ac_and_announces(self):
         # End to end: delayed AC saved in the persistent scheduler,
         # fired by poll_due, executed on the backend, spoken as an
